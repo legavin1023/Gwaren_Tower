@@ -375,6 +375,7 @@
                   :members="members"
                   :me="viewMe"
                   :target-character-id="character.id"
+                  @save="submitAffectionEdit"
                   compact
                 />
                 <p class="muted">
@@ -537,6 +538,7 @@
         />
         <template v-else-if="route.path === '/affection'">
           <AffectionList
+            @save="submitAffectionEdit"
             :characters="characters"
             :affection="affection"
             :members="members"
@@ -2144,6 +2146,13 @@ async function submitDraft() {
   if (table === "posts")
     router.push("/board/" + saved.category + "/" + saved.id);
 }
+async function submitAffectionEdit(data, done) {
+  try {
+    const saved = await save("affection", data);
+    affection.value = affection.value.map(row => row.id === saved.id ? saved : row);
+    done(true);
+  } catch (e) { done(false, e.message); }
+}
 async function saveAffection() {
   const existing = affection.value.find(
     (a) =>
@@ -2151,6 +2160,7 @@ async function saveAffection() {
   );
   await save("affection", {
     id: existing?.id,
+    revision: existing?.revision,
     source_id: affSource.value,
     target_id: character.value.id,
     value: affValue.value,

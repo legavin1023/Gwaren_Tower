@@ -21,6 +21,12 @@ test('real SQLite: invite gate, ownership, directional affection, approval, comm
  assert.equal((await call(env,'/characters','one','POST',{...a,name:'A 수정'})).status,200);
  assert.equal((await call(env,'/characters','one','POST',{...a,name:'오래된 덮어쓰기'})).status,409);
  assert.equal((await call(env,'/affection','one','POST',{source_id:a.id,target_id:b.id,value:75,note:'신뢰'})).status,200);
+ const prior=env.DB.db.prepare('SELECT * FROM affection WHERE source_id=? AND target_id=?').get(a.id,b.id);
+ const edited=await call(env,'/affection','one','POST',{id:prior.id,revision:prior.revision,source_id:a.id,target_id:b.id,value:-35,note:'수정된 감정'});
+ assert.equal(edited.status,200);assert.equal(edited.data.id,prior.id);assert.equal(edited.data.value,-35);assert.equal(edited.data.note,'수정된 감정');assert.equal(edited.data.revision,prior.revision+1);
+ assert.equal((await call(env,'/affection','one','POST',{id:prior.id,revision:prior.revision,value:10})).status,409);
+ assert.equal((await call(env,'/affection','two','POST',{id:prior.id,value:10})).status,403);
+ assert.equal(env.DB.db.prepare('SELECT COUNT(*) AS n FROM affection WHERE source_id=? AND target_id=?').get(a.id,b.id).n,1);
  assert.equal((await call(env,'/affection','two','POST',{source_id:b.id,target_id:a.id,value:-100})).status,200);
  for(const value of [-105,105,-3,2.5]) assert.equal((await call(env,'/affection','two','POST',{source_id:b.id,target_id:a.id,value})).status,400);
  assert.equal(env.DB.db.prepare('SELECT value FROM affection WHERE source_id=? AND target_id=?').get(b.id,a.id).value,-100);

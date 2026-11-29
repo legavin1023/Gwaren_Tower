@@ -18,6 +18,15 @@
           <div class="affection-score"><strong>{{ row.value > 0 ? "프랜들리" : row.value < 0 ? "라이벌리" : "중립" }} · {{ row.value > 0 ? "+" : "" }}{{ row.value }}</strong><div :class="['affection-meter', {'is-negative': row.value < 0}]" role="meter" :aria-label="row.source.name+' → '+row.target.name+' 호감도'" aria-valuemin="-100" aria-valuemax="100" :aria-valuenow="row.value"><span :style="{width:Math.abs(row.value)/2+'%',left:(row.value < 0 ? 50+row.value/2 : 50)+'%'}"></span></div></div>
         </div>
         <p class="affection-note" :class="{muted:!row.note}">{{ row.note || '감정 설명이 없습니다.' }}</p>
+        <button v-if="row.source.owner_id===me.id && editing?.id!==row.id" type="button" class="outline-button affection-edit-button" :disabled="pending" @click="beginEdit(row)">호감도 수정</button>
+        <form v-if="editing?.id===row.id" class="affection-edit-form" @submit.prevent="submitEdit">
+          <strong>{{ editing.value > 0 ? '프랜들리' : editing.value < 0 ? '라이벌리' : '중립' }} · {{ editing.value > 0 ? '+' : '' }}{{ editing.value }}</strong>
+          <label>점수<input v-model.number="editing.value" type="range" min="-100" max="100" step="5" aria-label="호감도 수정 점수" :disabled="pending" /></label>
+          <p class="muted affection-range-labels"><span>라이벌리 -100</span><span>중립 0</span><span>프랜들리 +100</span></p>
+          <label>감정 설명<textarea v-model="editing.note" class="form-textarea" rows="3" aria-label="호감도 수정 설명" :readonly="pending"></textarea></label>
+          <p v-if="editError" role="alert" class="error">{{ editError }}</p>
+          <div class="toolbar"><button class="primary-button" :disabled="pending">{{ pending ? '저장 중…' : '수정 저장' }}</button><button type="button" class="outline-button" :disabled="pending" @click="editing=null">취소</button></div>
+        </form>
         <small v-if="row.updated_at" class="affection-updated">{{ date(row.updated_at) }} 수정</small>
       </article>
     </div>
@@ -29,6 +38,10 @@ import {ref,computed} from 'vue';
 import Portrait from './Portrait.vue';
 import {characterTheme} from './character-theme.mjs';
 const props=defineProps({characters:{type:Array,default:()=>[]},affection:{type:Array,default:()=>[]},members:{type:Array,default:()=>[]},me:{type:Object,required:true},targetCharacterId:{type:String,default:''},compact:Boolean});
+const emit=defineEmits(['save']);
+const editing=ref(null),pending=ref(false),editError=ref('');
+function beginEdit(row){if(pending.value||row.source.owner_id!==props.me.id)return;editing.value={id:row.id,revision:row.revision,source_id:row.source_id,target_id:row.target_id,value:row.value,note:row.note||''};editError.value='';}
+function submitEdit(){if(pending.value||!editing.value)return;const value={...editing.value};if(!rows.value.some(row=>row.id===value.id&&row.source.owner_id===props.me.id))return;pending.value=true;editError.value='';emit('save',value,(ok,error)=>{pending.value=false;if(ok)editing.value=null;else editError.value=error||'저장하지 못했습니다. 다시 시도해 주세요.';});}
 const scope=ref('all'),sourceId=ref(''),targetId=ref(''),sort=ref('high'),search=ref('');
 const liveCharacters=computed(()=>props.characters.filter(c=>!c.deleted_at));
 const rows=computed(()=>{

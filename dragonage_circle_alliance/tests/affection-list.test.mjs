@@ -16,13 +16,24 @@ test('affection list keeps directional and zero scores, filters owned endpoints,
    const file=new URL(name+'.mjs',folder);await writeFile(file,code);files.push(file);
   }
   const List=(await import(files[1].href)).default,characters=[{id:'a',name:'에이라',owner_id:'me'},{id:'b',name:'네리스',owner_id:'other'},{id:'c',name:'로웬',owner_id:'me'}];
-  const affection=ref([{id:'1',source_id:'a',target_id:'b',value:75,note:'서고에서 쌓인 신뢰',updated_at:'2026-11-17T01:00:00Z'},{id:'2',source_id:'b',target_id:'a',value:45,note:'조금씩 친해짐',updated_at:'2026-11-17T02:00:00Z'},{id:'3',source_id:'a',target_id:'c',value:0,note:'아직 모르는 사이',updated_at:'2026-11-17T03:00:00Z'},{id:'4',source_id:'removed',target_id:'a',value:100},{id:'5',source_id:'a',target_id:'b',value:100,deleted_at:'now'}]);
+  const affection=ref([{id:'1',revision:7,source_id:'a',target_id:'b',value:75,note:'서고에서 쌓인 신뢰',updated_at:'2026-11-17T01:00:00Z'},{id:'2',source_id:'b',target_id:'a',value:45,note:'조금씩 친해짐',updated_at:'2026-11-17T02:00:00Z'},{id:'3',source_id:'a',target_id:'c',value:0,note:'아직 모르는 사이',updated_at:'2026-11-17T03:00:00Z'},{id:'4',source_id:'removed',target_id:'a',value:100},{id:'5',source_id:'a',target_id:'b',value:100,deleted_at:'now'}]);
   const router=createRouter({history:createMemoryHistory(),routes:[{path:'/:pathMatch(.*)*',component:{render:()=>null}}]});await router.push('/affection');
-  const compact=ref(false),targetCharacterId=ref('');
-  const host=document.createElement('div');document.body.appendChild(host);app=createApp({render:()=>h(List,{characters,affection:affection.value,members:[],me:{id:'me'},compact:compact.value,targetCharacterId:targetCharacterId.value})});app.use(router);app.mount(host);
+  const compact=ref(false),targetCharacterId=ref(''),saves=[];let finishSave;
+  const host=document.createElement('div');document.body.appendChild(host);app=createApp({render:()=>h(List,{characters,affection:affection.value,members:[],me:{id:'me'},compact:compact.value,targetCharacterId:targetCharacterId.value,onSave:(data,done)=>{saves.push(data);finishSave=done;}})});app.use(router);app.mount(host);
   const scores=()=>[...host.querySelectorAll('[role="meter"]')].map(el=>Number(el.getAttribute('aria-valuenow')));
   const change=async(label,value)=>{const select=host.querySelector('[aria-label="'+label+'"]');select.value=value;select.dispatchEvent(new window.Event('change',{bubbles:true}));await nextTick();};
   assert.deepEqual(scores(),[75,45,0]);assert.ok(host.querySelector('a').getAttribute('href').endsWith('/characters/a'));
+  assert.equal(host.querySelectorAll('.affection-edit-button').length,2);
+  assert.ok(!host.querySelectorAll('.affection-record')[1].querySelector('.affection-edit-button'));
+  host.querySelector('.affection-edit-button').click();await nextTick();
+  const editValue=host.querySelector('[aria-label="호감도 수정 점수"]'),editNote=host.querySelector('[aria-label="호감도 수정 설명"]');
+  assert.equal(editValue.value,'75');assert.equal(editNote.value,'서고에서 쌓인 신뢰');
+  editValue.value='-40';editValue.dispatchEvent(new window.Event('input',{bubbles:true}));editNote.value='서로 다른 가치관';editNote.dispatchEvent(new window.Event('input',{bubbles:true}));await nextTick();
+  host.querySelector('.affection-edit-form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await nextTick();
+  assert.deepEqual(saves[0],{id:'1',revision:7,source_id:'a',target_id:'b',value:-40,note:'서로 다른 가치관'});
+  assert.ok(host.querySelector('.affection-edit-form .primary-button').disabled);
+  finishSave(false,'다른 곳에서 수정되었습니다.');await nextTick();assert.equal(editValue.value,'-40');assert.match(host.querySelector('[role="alert"]').textContent,/다른 곳/);
+  host.querySelector('.affection-edit-form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));finishSave(true);await nextTick();assert.ok(!host.querySelector('.affection-edit-form'));
   await change('호감도 기록 범위','sent');assert.deepEqual(scores(),[75,0]);
   await change('호감도 기록 범위','received');assert.deepEqual(scores(),[45,0]);
   await change('호감도 기록 범위','all');await change('호감도 정렬','low');assert.deepEqual(scores(),[0,45,75]);

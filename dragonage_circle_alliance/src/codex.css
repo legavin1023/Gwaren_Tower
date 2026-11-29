@@ -2069,3 +2069,8 @@ textarea::-webkit-scrollbar {
 .affection-meter > span { position: absolute; top: 0; }
 .affection-meter.is-negative > span { background: #527ca6; }
 .affection-range-labels { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
+
+.affection-edit-button { display: block; margin: 10px 0; }
+.affection-edit-form { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 7px; }
+.affection-edit-form label { display: grid; gap: 6px; margin: 8px 0; }
+.affection-edit-form input[type="range"] { width: 100%; }
