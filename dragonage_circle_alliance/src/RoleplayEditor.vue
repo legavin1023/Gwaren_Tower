@@ -10,6 +10,7 @@
       </label>
       <span v-if="!actor" class="badge">OOC · {{ me.nickname }}</span>
     </div>
+    <p v-if="!editing && !reply && threadRootId" class="rp-comment-context">원글에 댓글 남기기</p>
     <p v-if="reply" class="rp-reply-reference">↳ {{ reply.author_name }}에게 답글</p>
     <label :for="inputId" :class="{'sr-only':compact}">{{ editing ? '메시지 수정' : '대사와 행동' }}</label>
     <textarea :id="inputId" v-model="body" class="form-textarea" :rows="compact ? 3 : 6" maxlength="20000" :disabled="busy" placeholder="대사를 적어주세요. 행동 묘사는 *이렇게* 쓸 수 있어요." />
@@ -32,7 +33,7 @@
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <div class="toolbar">
       <small class="muted rp-draft-status">{{ draftStatus }}<span class="rp-send-hint"> · Ctrl+Enter</span></small>
-      <button class="primary-button" :disabled="busy || (!body.trim() && !attachments.length)">{{ busy ? '저장 중…' : editing ? '수정 저장' : '전송' }}</button>
+      <button class="primary-button" :disabled="busy || (!body.trim() && !attachments.length)">{{ busy ? '저장 중…' : editing ? '수정 저장' : reply ? '답글 등록' : threadRootId ? '댓글 등록' : '전송' }}</button>
       <button v-if="editing || compact" type="button" class="secondary-button" aria-label="작성창 닫기" :disabled="busy" @click="$emit('cancel')">{{ editing ? '수정 취소' : '닫기' }}</button>
     </div>
   </form>
@@ -46,7 +47,7 @@ import {uploadRoleplay} from './roleplay-client.mjs';
 import {roleplayDraftKey} from './roleplay-domain.mjs';
 import Portrait from './Portrait.vue';
 import RoleplayText from './RoleplayText.vue';
-const props=defineProps({me:Object,actors:Array,characters:Array,sceneId:String,reply:Object,editing:Object,context:String,images:Object,compact:Boolean});
+const props=defineProps({me:Object,actors:Array,characters:Array,sceneId:String,threadRootId:String,reply:Object,editing:Object,context:String,images:Object,compact:Boolean});
 const emit=defineEmits(['saved','cancel']);
 const actor=ref(props.editing ? props.editing.character_id || '' : props.actors[0]?.id || ''),body=ref(''),attachments=ref([]),previews=ref({}),busy=ref(false),error=ref(''),draftStatus=ref('이 기기에 자동 저장됩니다'),requestId=ref(crypto.randomUUID());
 const inputId='rp-body-'+crypto.randomUUID(),selected=computed(()=>props.characters.find(character=>character.id===actor.value));
@@ -89,10 +90,10 @@ async function submit() {
  if(busy.value||(!body.value.trim()&&!attachments.value.length))return;
  busy.value=true;error.value='';
  try{
-  const value={...(props.editing?{id:props.editing.id,revision:props.editing.revision}:{}),request_id:requestId.value,character_id:props.editing?.character_id??(actor.value||null),scene_id:props.sceneId||null,parent_id:props.editing?.parent_id||props.reply?.id||null,body:body.value,attachments:attachments.value};
-  await request('/roleplay/messages',{method:'POST',body:JSON.stringify(value)});
+  const value={...(props.editing?{id:props.editing.id,revision:props.editing.revision}:{}),request_id:requestId.value,character_id:props.editing?.character_id??(actor.value||null),scene_id:props.sceneId||null,parent_id:props.editing ? props.editing.parent_id??null : props.reply?.id||props.threadRootId||null,body:body.value,attachments:attachments.value};
+  const saved=await request('/roleplay/messages',{method:'POST',body:JSON.stringify(value)});
   restoring=true;body.value='';attachments.value=[];requestId.value=crypto.randomUUID();try{localStorage.removeItem(key(actor.value));}catch{}restoring=false;draftStatus.value='이 기기에 자동 저장됩니다';
-  emit('saved');
+  emit('saved',saved);
  }catch(e){error.value=e.message;}finally{busy.value=false;}
 }
 onBeforeUnmount(()=>{disposed=true;Object.values(previews.value).forEach(url=>URL.revokeObjectURL(url));});

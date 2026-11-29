@@ -98,12 +98,12 @@ test('roleplay workspace toggles panels, keeps the composer separate, restores d
   // The conversation scrolls separately from the composer; list and people panels are optional on mobile.
   const View=(await import(new URL('rp-RoleplayView-'+process.pid+'.mjs',folder).href)).default;
   const root={id:'root',thread_id:'root',owner_id:'one',character_id:'a',author_name:'에이라',faction:'mage',body:'늦은 밤의 도서관',attachments:[],created_at:'2026-11-17T01:00:00Z',updated_at:'2026-11-17T01:00:00Z',revision:1};
-  viewResponse={cursor:1,scenes:[],messages:[root,{...root,id:'child',character_id:'b',parent_id:'root',body:'답변'}],reads:[],newly_visible:[],has_more:false};
+  viewResponse={cursor:1,scenes:[],messages:[root,{...root,id:'child',character_id:'b',parent_id:'root',body:'답변'},{...root,id:'later',parent_id:'root',body:'나중 댓글',created_at:'2026-11-17T02:00:00Z'},{...root,id:'nested',parent_id:'child',body:'이전 댓글에 답글',created_at:'2026-11-17T03:00:00Z'}],reads:[],newly_visible:[],has_more:false};
   await router.push('/roleplay');
   app=createApp({render:()=>h(View,{me:{id:'one',role:'member',nickname:'오너'},characters,members:[],liveStatus:'live'})});app.use(router);app.mount(host);
   await new Promise(resolve=>setImmediate(resolve));await nextTick();
   assert.equal(host.querySelectorAll('.rp-thread-card .rp-message-actions button').length,2); // edit and delete only
-  assert.equal(host.querySelector('.rp-thread-card > a').textContent,'대화 보기 · 답글 1개');
+  assert.equal(host.querySelector('.rp-thread-card > a').textContent,'대화 보기 · 댓글 3개');
   assert.equal(host.querySelector('.rp-composer-dock'),null);
   host.querySelector('.rp-new-free').click();await nextTick();await nextTick();await nextTick();
   assert.ok(host.querySelector('.rp-composer-dock'));await change('.rp-composer-dock textarea','새 원글 임시저장');
@@ -111,15 +111,30 @@ test('roleplay workspace toggles panels, keeps the composer separate, restores d
   host.querySelector('.rp-new-free').click();await nextTick();await nextTick();await nextTick();
   assert.equal(host.querySelector('.rp-composer-dock textarea').value,'새 원글 임시저장');
   await router.push('/roleplay/thread/root');await nextTick();
-  assert.ok(host.querySelector('.rp-page--detail'));assert.equal(host.querySelectorAll('.rp-log .rp-message').length,1);
-  assert.equal(host.querySelectorAll('.rp-transcript > .rp-original').length,1);assert.equal(host.querySelectorAll('#rp-message-root').length,1);assert.equal(host.querySelector('.rp-comments-heading strong').textContent,'댓글 1');
-  assert.equal(host.querySelector('.rp-log .rp-is-reply'),null); // Replies to the original post stay at the first comment level.
+  assert.ok(host.querySelector('.rp-page--detail'));assert.equal(host.querySelectorAll('.rp-log .rp-message').length,3);
+  assert.equal(host.querySelectorAll('.rp-transcript > .rp-original').length,1);assert.equal(host.querySelectorAll('#rp-message-root').length,1);assert.equal(host.querySelector('.rp-comments-heading strong').textContent,'댓글 3');
+  assert.deepEqual([...host.querySelectorAll('.rp-log .rp-message')].map(el=>el.id),['rp-message-child','rp-message-nested','rp-message-later']);
+  assert.equal(host.querySelector('#rp-message-child').classList.contains('rp-is-reply'),false);
+  assert.equal(host.querySelector('#rp-message-nested').classList.contains('rp-is-reply'),true);
+  assert.equal(host.querySelector('#rp-message-later').classList.contains('rp-is-reply'),false);
   assert.equal(host.querySelector('.rp-composer-dock'),null);
   host.querySelector('.rp-mobile-bar button').click();await nextTick();assert.equal(host.querySelector('.rp-mobile-bar button').getAttribute('aria-expanded'),'true');
   host.querySelector('.rp-list-entry').click();await nextTick();assert.equal(host.querySelector('.rp-mobile-bar button').getAttribute('aria-expanded'),'false');
   host.querySelector('.rp-people-toggle').click();await nextTick();assert.equal(host.querySelectorAll('.rp-person').length,2);
   host.querySelector('[aria-label="참여 캐릭터 닫기"]').click();await nextTick();assert.equal(host.querySelector('.rp-people-panel'),null);
   [...host.querySelectorAll('.rp-log button')].find(button=>button.textContent.trim()==='↳ 답글').click();await nextTick();await nextTick();
+  // Switching from a reply to a new comment must target the original post.
+  host.querySelector('.rp-new-message').click();await nextTick();await nextTick();
+  assert.ok(!host.querySelector('.rp-composer-dock .rp-reply-reference'));
+  assert.match(host.querySelector('.rp-composer-dock').textContent,/원글에 댓글 남기기/);
+  await change('.rp-composer-dock textarea','새 댓글');await submit();
+  assert.equal(requests.at(-1).value.parent_id,'root');
+  assert.ok(!host.querySelector('.rp-composer-dock'));
+  // The original post's button also starts a comment, not a reply.
+  [...host.querySelectorAll('.rp-original button')].find(button=>button.textContent==='댓글 쓰기').click();await nextTick();await nextTick();
+  assert.ok(!host.querySelector('.rp-composer-dock .rp-reply-reference'));
+  host.querySelector('[aria-label="작성창 닫기"]').click();await nextTick();
+  [...host.querySelectorAll('#rp-message-child button')].find(button=>button.textContent.trim()==='↳ 답글').click();await nextTick();await nextTick();
   const dock=host.querySelector('.rp-composer-dock');assert.ok(dock);assert.equal(dock.closest('.rp-transcript'),null);assert.equal(dock.querySelector('textarea').getAttribute('rows'),'3');
   assert.match(dock.textContent,/에이라에게 답글/);assert.equal(document.activeElement,host.querySelector('.rp-composer-dock textarea'));
   await change('.rp-composer-dock textarea','답글 초안');host.querySelector('[aria-label="작성창 닫기"]').click();await nextTick();assert.equal(host.querySelector('.rp-composer-dock'),null);
@@ -127,6 +142,7 @@ test('roleplay workspace toggles panels, keeps the composer separate, restores d
   assert.equal(host.querySelector('.rp-composer-dock textarea').value,'답글 초안');
   host.querySelector('.rp-composer-dock textarea').dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true,cancelable:true}));await new Promise(resolve=>setImmediate(resolve));await nextTick();
   assert.equal(host.querySelector('.rp-composer-dock'),null);
+  assert.equal(requests.at(-1).value.parent_id,'child');
   [...host.querySelectorAll('.rp-log button')].find(button=>button.textContent.trim()==='수정').click();await nextTick();await nextTick();assert.ok(host.querySelector('.rp-composer-dock'));assert.equal(host.querySelector('.rp-composer-dock textarea').value,'답변');
   app.unmount();app=null;
   // Direct archive controls persist only the status/revision and respect ownership.

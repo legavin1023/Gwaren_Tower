@@ -160,3 +160,7 @@
   .rp-page .rp-original { padding-bottom: 20px; }
   .rp-page .rp-editor--compact { padding: 10px; }
 }
+
+/* Replies follow their parent, with bounded indentation for long conversations. */
+.rp-page .rp-log .rp-is-reply { margin-left: calc(var(--rp-reply-depth, 1) * 24px); }
+@media(max-width:600px) { .rp-page .rp-log .rp-is-reply { margin-left: calc(var(--rp-reply-depth, 1) * 12px); } }

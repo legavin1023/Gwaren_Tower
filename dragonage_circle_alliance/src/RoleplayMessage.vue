@@ -15,7 +15,7 @@
           <small v-if="message.revision > 1 && !message.deleted_at">수정됨</small>
         </div>
         <div v-if="!message.deleted_at || canRemovePlaceholder" class="rp-message-actions">
-          <button v-if="!message.deleted_at && canReply && !preview" class="text-button" @click="$emit('reply',message)">↳ 답글</button>
+          <button v-if="!message.deleted_at && canReply && !preview" class="text-button" @click="$emit('reply',message)">{{ original ? '댓글 쓰기' : '↳ 답글' }}</button>
           <button v-if="!message.deleted_at && message.owner_id === me.id" class="text-button" @click="$emit('edit',message)">수정</button>
           <button v-if="!message.deleted_at && (message.owner_id === me.id || ['admin','superadmin'].includes(me.role))" class="text-button" @click="$emit('remove',message)">삭제</button>
           <button v-if="canRemovePlaceholder" type="button" class="text-button rp-remove-placeholder" @click="$emit('remove',message)">삭제 표시 제거</button>
