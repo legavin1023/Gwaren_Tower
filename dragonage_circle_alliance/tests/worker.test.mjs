@@ -10,7 +10,7 @@ class D1 {
  async batch(stmts){this.db.exec('BEGIN');try{const out=stmts.map(s=>s.execute());this.db.exec('COMMIT');return out;}catch(e){this.db.exec('ROLLBACK');throw e;}}
 }
 class R2 {constructor(){this.objects=new Map();}async put(k,b,o){this.objects.set(k,{bytes:new Uint8Array(b),...o});}async get(k){const obj=this.objects.get(k);return obj?{size:obj.bytes.length,body:new Blob([obj.bytes]).stream(),httpMetadata:obj.httpMetadata,arrayBuffer:async()=>obj.bytes.buffer}:null;}async head(k){return this.get(k);}}
-async function fixture(){const env={AUTH_RATE_LIMITER:{async limit(){return {success:true};}},WRITE_RATE_LIMITER:{async limit(){return {success:true};}},UPLOAD_RATE_LIMITER:{async limit(){return {success:true};}},SITE_ORIGIN:'https://circle.test',BOOTSTRAP_ADMIN_EMAIL:'root@example.test',BACKUP_TOKEN:'backup-test',RESTORE_TOKEN:'restore-test',DB:new D1((await readFile(new URL('../migrations/0001_circle.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0002_representative_character.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0003_notifications.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0004_character_questions.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0005_roleplay.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0006_shared_chat.sql',import.meta.url),'utf8'))),MEDIA:new R2()};for(const [id,role]of [['one','member'],['two','member'],['root','admin']]){await env.DB.prepare('INSERT INTO members(id,email,nickname,role,active,created_at,updated_at) VALUES(?,?,?,?,1,?,?)').bind(id,id+'@example.test',id,role,new Date().toISOString(),new Date().toISOString()).run();await env.DB.prepare('INSERT INTO sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').bind(digest(id),id,Date.now()+86400000).run();}return env;}
+async function fixture(){const env={AUTH_RATE_LIMITER:{async limit(){return {success:true};}},WRITE_RATE_LIMITER:{async limit(){return {success:true};}},UPLOAD_RATE_LIMITER:{async limit(){return {success:true};}},SITE_ORIGIN:'https://circle.test',BOOTSTRAP_ADMIN_EMAIL:'root@example.test',BACKUP_TOKEN:'backup-test',RESTORE_TOKEN:'restore-test',DB:new D1((await readFile(new URL('../migrations/0001_circle.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0002_representative_character.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0003_notifications.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0004_character_questions.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0005_roleplay.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0006_shared_chat.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0007_roleplay_placeholder.sql',import.meta.url),'utf8'))),MEDIA:new R2()};for(const [id,role]of [['one','member'],['two','member'],['root','admin']]){await env.DB.prepare('INSERT INTO members(id,email,nickname,role,active,created_at,updated_at) VALUES(?,?,?,?,1,?,?)').bind(id,id+'@example.test',id,role,new Date().toISOString(),new Date().toISOString()).run();await env.DB.prepare('INSERT INTO sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').bind(digest(id),id,Date.now()+86400000).run();}return env;}
 async function call(env,path,user='one',method='GET',body,headers={}){const request=new Request(env.SITE_ORIGIN+'/api'+path,{method,headers:{Origin:env.SITE_ORIGIN,...(user?{Cookie:'circle_session='+user}:{}),'Content-Type':'application/json',...headers},...(body!==undefined?{body:typeof body==='string'||body instanceof Uint8Array?body:JSON.stringify(body)}:{})});const response=await worker.fetch(request,env);let data;if(response.headers.get('Content-Type')?.includes('json'))data=await response.json();return {status:response.status,data,response};}
 test('real SQLite: invite gate, ownership, directional affection, approval, comments, media, soft delete, revision restore',async()=>{
  const env=await fixture();try{
@@ -613,4 +613,64 @@ test('Google authorization code and PKCE callback still create a protected membe
   assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM oauth_states').first()).n,0);
   const retry=await call(env,'/auth/callback?code=test-code&state='+state,null,'GET',undefined,{Cookie:oauthCookie});assert.match(retry.response.headers.get('Location'),/auth_error=1/);
  }finally{globalThis.fetch=originalFetch;env.DB.db.close();}
+});
+
+test('all ordinary comments accept nested replies while thread locations, ownership and reply notifications stay protected',async()=>{
+ const env=await fixture();try{
+  const post=(await call(env,'/posts','one','POST',{category:'story',title:'Nested comments'})).data;
+  const root=(await call(env,'/comments','one','POST',{post_id:post.id,body:'Root'})).data;
+  const reply=(await call(env,'/comments','two','POST',{post_id:post.id,parent_id:root.id,body:'Reply'})).data;
+  const nestedResponse=await call(env,'/comments','one','POST',{post_id:post.id,parent_id:reply.id,body:'Reply to reply'});assert.equal(nestedResponse.status,200);const nested=nestedResponse.data;assert.equal(nested.parent_id,reply.id);
+  let parent=nested;for(let depth=0;depth<6;depth++){const response=await call(env,'/comments','two','POST',{post_id:post.id,parent_id:parent.id,body:'Depth '+depth});assert.equal(response.status,200);parent=response.data;}
+  const notifications=(await call(env,'/notifications','two')).data.items;assert.ok(notifications.some(item=>item.event_key.startsWith('comments:'+nested.id+':')&&item.reasons.includes('own_comment')));
+  const other=(await call(env,'/posts','one','POST',{category:'story',title:'Other thread'})).data;assert.equal((await call(env,'/comments','one','POST',{post_id:other.id,parent_id:reply.id,body:'Wrong thread'})).status,400);
+  assert.equal((await call(env,'/comments','one','POST',{...nested,parent_id:root.id,body:'Move reply'})).status,400);
+  assert.equal((await call(env,'/comments','two','POST',{...nested,body:'Foreign edit'})).status,403);
+  assert.equal((await call(env,'/comments','one','POST',{...nested,body:'Edited reply'})).status,200);
+  await call(env,'/comments/'+root.id,'one','DELETE');assert.equal((await call(env,'/comments','two','POST',{post_id:post.id,parent_id:nested.id,body:'Parent still visible'})).status,200);
+  assert.equal((await call(env,'/comments','one','POST',{post_id:post.id,parent_id:root.id,body:'Deleted parent'})).status,400);
+ }finally{env.DB.db.close();}
+});
+
+test('registered relation edits keep endpoints, preserve revisions and require approval again',async()=>{
+ const env=await fixture();try{
+  const source=(await call(env,'/characters','one','POST',{name:'Source',faction:'mage'})).data,target=(await call(env,'/characters','two','POST',{name:'Target',faction:'mage'})).data;
+  let relation=(await call(env,'/relationships','one','POST',{source_id:source.id,target_id:target.id,name:'Original',kind:'Friend',description:'Before'})).data;
+  relation=(await call(env,'/relationships','two','POST',{...relation,status:'approved'})).data;assert.equal(relation.status,'approved');
+  const changed=await call(env,'/relationships','two','POST',{...relation,name:'Updated',description:'After'});assert.equal(changed.status,200);assert.equal(changed.data.status,'pending');assert.equal(changed.data.revision,relation.revision+1);assert.equal(changed.data.source_id,source.id);assert.equal(changed.data.target_id,target.id);
+  assert.equal((await call(env,'/relationships','one','POST',{...relation,description:'Stale'})).status,409);
+  assert.equal((await call(env,'/relationships','one','POST',{...changed.data,target_id:source.id})).status,400);
+ }finally{env.DB.db.close();}
+});
+
+test('operators remove deleted roleplay placeholders without deleting replies or bypassing private scenes',async()=>{
+ const env=await fixture();try{
+  const send=(user,body)=>call(env,'/roleplay/messages',user,'POST',{request_id:crypto.randomUUID(),...body});
+  const root=(await send('one',{body:'Original message'})).data,reply=(await send('two',{parent_id:root.id,body:'Preserved reply'})).data;
+  assert.equal((await call(env,'/roleplay/messages/'+root.id+'/hide-placeholder','root','POST',{}, {'X-Revision':String(root.revision)})).status,400);
+  await call(env,'/roleplay/messages/'+root.id,'one','DELETE',undefined,{'X-Revision':String(root.revision)});
+  const before=(await call(env,'/roleplay/sync')).data,deleted=before.messages.find(row=>row.id===root.id),headers={'X-Revision':String(deleted.revision)};
+  assert.equal((await call(env,'/roleplay/messages/'+root.id+'/hide-placeholder','one','POST',{},headers)).status,403);
+  assert.equal((await call(env,'/roleplay/messages/'+root.id+'/hide-placeholder','root','POST',{}, {...headers,'X-Circle-Mode':'member'})).status,403);
+  assert.equal((await call(env,'/roleplay/messages/'+root.id+'/hide-placeholder','root','POST',{}, {'X-Revision':'0'})).status,409);
+  assert.equal((await call(env,'/roleplay/messages/'+root.id+'/hide-placeholder','root','POST',{},headers)).status,200);
+  const sync=(await call(env,'/roleplay/sync?cursor='+before.cursor)).data,removed=sync.messages.find(row=>row.id===root.id);assert.ok(removed.placeholder_removed_at);assert.equal(removed.body,'');assert.deepEqual(removed.attachments,[]);
+  const child=await env.DB.prepare('SELECT * FROM rp_messages WHERE id=?').bind(reply.id).first();assert.equal(child.parent_id,root.id);assert.equal(child.body,'Preserved reply');assert.equal(child.deleted_at,null);
+  assert.deepEqual((await env.DB.prepare('PRAGMA foreign_key_check').all()).results,[]);
+  const history=(await call(env,'/history','root')).data.find(row=>row.record_id===root.id&&JSON.parse(row.after_json).placeholder_removed_at);
+  assert.ok(history);assert.equal((await call(env,'/history/'+history.id+'/restore','root','POST',{})).status,200);assert.equal((await env.DB.prepare('SELECT placeholder_removed_at FROM rp_messages WHERE id=?').bind(root.id).first()).placeholder_removed_at,null);
+  const scene=(await call(env,'/roleplay/scenes','one','POST',{title:'Private',visibility:'participants',join_policy:'invite',participant_ids:[]})).data;
+  const privateMessage=(await send('one',{scene_id:scene.id,body:'Private message'})).data;await call(env,'/roleplay/messages/'+privateMessage.id,'one','DELETE',undefined,{'X-Revision':String(privateMessage.revision)});
+  assert.equal((await call(env,'/roleplay/messages/'+privateMessage.id+'/hide-placeholder','root','POST',{}, {'X-Revision':String(privateMessage.revision+1)})).status,404);
+ }finally{env.DB.db.close();}
+});
+test('older snapshots without placeholder fields restore messages to the saved visible state',async()=>{
+ const env=await fixture(),fresh=await fixture();try{
+  const message=(await call(env,'/roleplay/messages','one','POST',{request_id:crypto.randomUUID(),body:'Saved message'})).data;
+  const snapshot=(await call(env,'/backup/snapshot',null,'GET',undefined,{Authorization:'Bearer backup-test'})).data;
+  delete snapshot.tables.rp_messages[0].placeholder_removed_at;
+  await fresh.DB.prepare('INSERT INTO rp_messages(id,owner_id,thread_id,author_name,body,request_id,created_at,updated_at,deleted_at,placeholder_removed_at,revision) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(message.id,'one',message.id,'one','Deleted copy','old-request','now','now','now','now',1).run();
+  assert.equal((await call(fresh,'/backup/restore',null,'POST',snapshot,{Authorization:'Bearer restore-test'})).status,200);
+  const restored=await fresh.DB.prepare('SELECT * FROM rp_messages WHERE id=?').bind(message.id).first();assert.equal(restored.body,'Saved message');assert.equal(restored.placeholder_removed_at,null);assert.equal(restored.deleted_at,null);
+ }finally{env.DB.db.close();fresh.DB.db.close();}
 });

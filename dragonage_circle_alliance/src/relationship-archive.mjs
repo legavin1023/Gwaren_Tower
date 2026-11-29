@@ -11,3 +11,9 @@ export function relationshipArchive(id,characters,relationships,posts){
  });
  return {source,target,settings,stories:shared.filter(post=>post.category==='story').slice().reverse(),logs:shared.filter(post=>post.category==='art')};
 }
+
+export function canEditRelationship(me,relationship,characters){
+ if(!me||me.active===false||me.active===0||!relationship||relationship.deleted_at)return false;
+ const source=characters.find(character=>character.id===relationship.source_id&&!character.deleted_at),target=characters.find(character=>character.id===relationship.target_id&&!character.deleted_at);
+ return !!source&&!!target&&(['admin','superadmin'].includes(me.role)||source.owner_id===me.id||target.owner_id===me.id);
+}

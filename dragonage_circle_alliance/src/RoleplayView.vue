@@ -57,7 +57,7 @@
       <div class="rp-feed-heading"><h3>{{ tabs.find(item => item.key === tab)?.label }}</h3><button class="outline-button rp-new-free" aria-label="새 자유 역극 작성" @click="startFree">＋ 새 자유 역극</button></div>
       <template v-if="tab === 'timeline'">
         <article v-for="root in pagedRoots" :key="root.id" class="card rp-thread-card">
-          <RoleplayMessage :message="root" :characters="characters" :messages="messages" :me="me" :images="images" original preview @edit="openThread(root,true)" @remove="askDelete('messages',root)" />
+          <RoleplayMessage v-if="!root.placeholder_removed_at" :message="root" :characters="characters" :messages="messages" :me="me" :images="images" original preview @edit="openThread(root,true)" @remove="askDelete('messages',root)" />
           <router-link :to="'/roleplay/thread/'+root.id">대화 보기 · 답글 {{ threadMessages(root.id).filter(item => item.id !== root.id && !item.deleted_at).length }}개</router-link>
         </article>
         <p v-if="!filteredRoots.length && !loading" class="empty-state">아직 역극이 없습니다. 새 이야기를 시작해 보세요.</p>
@@ -104,7 +104,7 @@
         <button class="outline-button" @click="markRead">여기까지 읽음</button>
         <a class="outline-button" :href="exportUrl('text')">텍스트 저장</a><a class="outline-button" :href="exportUrl('html')">HTML 저장</a>
       </div></details>
-      <RoleplayMessage v-if="currentThread && (!hideOoc || currentThread.character_id)" :message="currentThread" :characters="characters" :messages="messages" :me="me" :images="images" :can-reply="canWrite" original @reply="setReply" @edit="setEdit" @remove="askDelete('messages',$event)" />
+      <RoleplayMessage v-if="currentThread && !currentThread.placeholder_removed_at && (!hideOoc || currentThread.character_id)" :message="currentThread" :characters="characters" :messages="messages" :me="me" :images="images" :can-reply="canWrite" original @reply="setReply" @edit="setEdit" @remove="askDelete('messages',$event)" />
       <div class="rp-comments-heading"><strong>{{ currentThread ? '댓글' : '대화' }} {{ visibleMessages.filter(row => !row.deleted_at).length }}</strong><span>등록순</span></div>
       <button v-if="currentScene && canWrite" class="text-button rp-new-message" @click="startMessage">＋ 대화 쓰기</button>
       <section class="card rp-log" :aria-label="currentThread ? '역극 댓글' : '역극 대화'">
@@ -118,7 +118,7 @@
     </template>
     <p v-else-if="!loading" class="empty-state">역극이 삭제되었거나 열람 권한이 없습니다.</p>
     <p v-if="loading" class="muted">역극 기록을 불러오는 중…</p>
-    <section v-if="deleteTarget" class="card rp-delete-confirm" role="alertdialog" aria-label="역극 삭제 확인"><p>이 {{ deleteTarget.type === 'scenes' ? '장면' : '메시지' }}을 삭제할까요? 기록은 복구를 위해 보관됩니다.</p><button class="secondary-button" :disabled="busy" @click="performDelete">삭제</button> <button class="outline-button" :disabled="busy" @click="deleteTarget = null">취소</button></section>
+    <section v-if="deleteTarget" class="card rp-delete-confirm" role="alertdialog" aria-label="역극 삭제 확인"><p v-if="deleteTarget.hidePlaceholder">이 삭제 안내 표시를 대화에서 제거할까요? 연결된 답글과 복구 기록은 유지됩니다.</p><p v-else>이 {{ deleteTarget.type === 'scenes' ? '장면' : '메시지' }}을 삭제할까요? 기록은 복구를 위해 보관됩니다.</p><button class="secondary-button" :disabled="busy" @click="performDelete">{{ deleteTarget.hidePlaceholder ? '삭제 표시 제거' : '삭제' }}</button> <button class="outline-button" :disabled="busy" @click="deleteTarget = null">취소</button></section>
     </div>
     <div v-if="detail ? (currentScene || currentThread) && ((canWrite && (reply || writing)) || editing) : tab === 'timeline' && writing" class="rp-composer-dock">
       <RoleplayEditor v-if="detail" ref="composer" :key="editorContext" :context="editorContext" :me="me" :actors="sceneActors" :characters="characters" :scene-id="currentScene?.id" :reply="reply" :editing="editing" compact @cancel="cancelEditor" @saved="afterSave" />
@@ -162,7 +162,7 @@ const sceneActors=computed(()=>currentScene.value?mine.value.filter(character=>c
 const editorContext=computed(()=>['scene',currentScene.value?.id||'thread',currentThread.value?.id||'',editing.value?'edit:'+editing.value.id:reply.value?'reply:'+reply.value.id:'new'].join(':'));
 const allCurrentMessages=computed(()=>messages.value.filter(message=>currentScene.value?message.scene_id===currentScene.value.id:currentThread.value?message.thread_id===currentThread.value.id: false).sort(chronological));
 const participantCharacters=computed(()=>[...new Set([...(currentScene.value?.participant_ids||[]),...allCurrentMessages.value.map(row=>row.character_id)].filter(Boolean))].map(byId).filter(Boolean));
-const visibleMessages=computed(()=>allCurrentMessages.value.filter(message=>message.id!==currentThread.value?.id&&(!hideOoc.value||message.character_id)));
+const visibleMessages=computed(()=>allCurrentMessages.value.filter(message=>message.id!==currentThread.value?.id&&!message.placeholder_removed_at&&(!hideOoc.value||message.character_id)));
 const messagePages=computed(()=>Math.max(1,Math.ceil(visibleMessages.value.length/50)));
 const pagedMessages=computed(()=>visibleMessages.value.slice((page.value-1)*50,page.value*50));
 function byId(id){return props.characters.find(character=>character.id===id);}
@@ -224,8 +224,8 @@ async function toggleArchive(){
 }
 async function join(){await act(()=>request('/roleplay/scenes/'+currentScene.value.id+'/join',{method:'POST',body:JSON.stringify({id:currentScene.value.id,revision:currentScene.value.revision,character_id:joinCharacter.value||null})}));}
 async function invite(){if(!inviteCharacter.value)return;await act(()=>request('/roleplay/scenes/'+currentScene.value.id+'/invite',{method:'POST',body:JSON.stringify({id:currentScene.value.id,revision:currentScene.value.revision,participant_ids:[inviteCharacter.value]})}));inviteCharacter.value='';}
-function askDelete(type,row){deleteTarget.value={type,row};}
-async function performDelete(){await act(async()=>{const {type,row}=deleteTarget.value;await request('/roleplay/'+type+'/'+row.id,{method:'DELETE',headers:{'X-Revision':String(row.revision)}});deleteTarget.value=null;cancelEditor();if(type==='scenes')await router.push('/roleplay');});}
+function askDelete(type,row){deleteTarget.value={type,row,hidePlaceholder:type==='messages'&&!!row.deleted_at};}
+async function performDelete(){await act(async()=>{const {type,row,hidePlaceholder}=deleteTarget.value;await request('/roleplay/'+type+'/'+row.id+(hidePlaceholder?'/hide-placeholder':''),{method:hidePlaceholder?'POST':'DELETE',headers:{'X-Revision':String(row.revision)}});deleteTarget.value=null;cancelEditor();if(type==='scenes')await router.push('/roleplay');});}
 async function savePreference(){await act(()=>request('/roleplay/preferences',{method:'POST',body:JSON.stringify({mode:preference.value})}));}
 async function markRead(){const last=allCurrentMessages.value.at(-1);if(last)await act(()=>request('/roleplay/read',{method:'POST',body:JSON.stringify({message_id:last.id})}));}
 function exportUrl(format){return '/api/roleplay/export?'+(currentScene.value?'scene='+currentScene.value.id:'thread='+currentThread.value.id)+'&format='+format+(hideOoc.value?'&ooc=hide':'');}

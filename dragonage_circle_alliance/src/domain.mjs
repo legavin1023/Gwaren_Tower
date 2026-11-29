@@ -22,3 +22,13 @@ export function commentCharacter(comment, characters, members) {
  const characterId=comment.character_id || owner?.representative_character_id;
  return characters.find(character=>character.id===characterId && !character.deleted_at && character.owner_id===comment.owner_id) || null;
 }
+
+// Parent-first traversal, without a recursion limit. Orphans and malformed legacy
+// cycles remain visible once each; input records are never modified.
+export function threadComments(comments) {
+ const ids=new Set(comments.map(row=>row.id)),children=new Map(),roots=[];
+ for(const row of comments){if(!row.parent_id||!ids.has(row.parent_id)){roots.push(row);continue;}const siblings=children.get(row.parent_id)||[];siblings.push(row);children.set(row.parent_id,siblings);}
+ const seen=new Set(),result=[];
+ function walk(start){const stack=start.map(row=>({row,depth:0})).reverse();while(stack.length){const {row,depth}=stack.pop();if(seen.has(row.id))continue;seen.add(row.id);result.push({...row,thread_depth:depth});const replies=children.get(row.id)||[];for(let i=replies.length-1;i>=0;i--)stack.push({row:replies[i],depth:depth+1});}}
+ walk(roots);for(const row of comments)if(!seen.has(row.id))walk([row]);return result;
+}

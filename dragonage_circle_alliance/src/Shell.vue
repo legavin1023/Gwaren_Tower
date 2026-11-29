@@ -471,6 +471,7 @@
                       거절
                     </button>
                   </div>
+<button v-if="canEditRelationship(viewMe,r,characters)" type="button" class="outline-button relation-edit-button" @click="editRelation(r)">관계 수정</button>
                 </article>
                 <h3>이미지 갤러리</h3>
                 <button
@@ -544,6 +545,7 @@
         </template>
         <RelationshipArchive
           v-else-if="route.path.startsWith('/relationships/')"
+          :me="viewMe"
           :relationship-id="route.path.split('/')[2]"
           :roleplay-version="roleplayVersion"
           :characters="characters"
@@ -552,6 +554,7 @@
           :media="media"
           :members="members"
           @create="createPairPost"
+          @edit="editRelation"
         />
         <template v-else-if="route.path === '/relationships'"
           >
@@ -645,6 +648,7 @@
                 class="outline-button"
                 >두 캐릭터의 관계 페이지 ↗</router-link
               >
+<button v-if="canEditRelationship(viewMe,r,characters)" type="button" class="outline-button relation-edit-button" @click="editRelation(r)">관계 수정</button>
             </article>
             <p v-if="!filteredRelations.length" class="empty-state">
               표시할 승인된 관계가 없습니다.
@@ -1234,7 +1238,7 @@
           </template>
           <template v-if="modal === 'relationship'"
             ><label
-              >내 캐릭터<select
+              >{{ draft.id ? '관계의 시작 캐릭터' : '내 캐릭터' }}<select
                 v-model="draft.source_id"
                 :disabled="!!draft.id"
                 class="form-input"
@@ -1526,6 +1530,7 @@ import { characterTheme, portraitColor } from "./character-theme.mjs";
 import AccountControls from "./AccountControls.vue";
 import ImageSlider from "./ImageSlider.vue";
 import LogBoard from "./LogBoard.vue";
+import { canEditRelationship } from "./relationship-archive.mjs";
 const ChatView = defineAsyncComponent(() => import("./ChatView.vue"));
 import AffectionList from "./AffectionList.vue";
 import NotificationCenter from "./NotificationCenter.vue";
@@ -1922,6 +1927,7 @@ function editCharacter(c) {
   modal.value = "character";
 }
 function editRelation(r, target = "") {
+  if (r && !canEditRelationship(viewMe.value, r, characters.value)) { error.value = "관계 당사자와 관리자만 수정할 수 있습니다."; return; }
   draft.value = r
     ? { ...r }
     : {
@@ -2130,6 +2136,10 @@ async function submitDraft() {
   }
   modal.value = "";
   await refresh();
+  if (table === "relationships") {
+    if (saved.status === "pending" && route.path.startsWith("/relationships/")) { await router.push("/relationships"); await nextTick(); }
+    message.value = saved.status === "pending" ? "관계 내용을 저장했습니다. 내 관계 제안 및 관리에서 승인 상태를 확인하세요." : "관계 내용을 저장했습니다.";
+  }
   if (table === "characters") router.push("/characters/" + saved.id);
   if (table === "posts")
     router.push("/board/" + saved.category + "/" + saved.id);
@@ -2193,8 +2203,8 @@ async function submitQuestion(value, done) {
 async function submitComment(data, target, done) {
   await act(async () => {
     try {
-      await saveComment(data, target);
-      done(true);
+      const saved = await saveComment(data, target);
+      done(true, saved);
     } catch (e) {
       done(false);
       throw e;
@@ -2202,8 +2212,9 @@ async function submitComment(data, target, done) {
   });
 }
 async function saveComment(data, target) {
-  await save("comments", { ...data, ...target });
+  const saved = await save("comments", { ...data, ...target });
   await refresh();
+  return saved;
 }
 async function deleteRecord() {
   await remove(deleteTarget.value.table, deleteTarget.value.id);

@@ -77,8 +77,9 @@ test('roleplay workspace toggles panels, keeps the composer separate, restores d
   app.unmount();app=null;
   const hiddenId='765b4c5a-c03e-4dbf-892b-ccf7015ef879';
   const message=ref({id:'reply',owner_id:'one',character_id:'b',author_name:'이전 이름',faction:'templar',body:'hello **@[알리스터]('+hiddenId+')**',attachments:[],parent_id:'parent',created_at:'2026-11-17T01:00:00Z',revision:1});
+  const messageMe=ref({id:'one',role:'member'}),removedMessages=[];
   const all=[{id:'parent',author_name:'에이라',body:'원글 @[알리스터]('+hiddenId+')'},message.value,{id:'nested',parent_id:'reply',body:'답글'}],events=[],parents=[];
-  app=createApp({render:()=>h(Message,{message:message.value,messages:all,characters,me:{id:'one',role:'member'},images:{},canReply:true,nested:true,threadRoot:{id:'root',character_id:'b',owner_id:'one'},onReply:row=>events.push(row),onParent:row=>parents.push(row)})});app.use(router);app.mount(host);
+  app=createApp({render:()=>h(Message,{message:message.value,messages:all,characters,me:messageMe.value,images:{},canReply:true,nested:true,threadRoot:{id:'root',character_id:'b',owner_id:'one'},onRemove:row=>removedMessages.push(row),onReply:row=>events.push(row),onParent:row=>parents.push(row)})});app.use(router);app.mount(host);
   assert.equal(host.querySelector('.rp-avatar-link').getAttribute('href'),'/characters/b');assert.equal(host.querySelector('.character-name').getAttribute('href'),'/characters/b');assert.match(host.textContent,/에이라에게/);
   assert.equal(host.querySelector('.rp-reply-reference').tagName,'BUTTON');
   assert.equal(host.querySelector('.rp-reply-reference').hasAttribute('href'),false);
@@ -90,6 +91,9 @@ test('roleplay workspace toggles panels, keeps the composer separate, restores d
   host.querySelector('button.rp-reply-reference').click();assert.equal(parents[0].id,'parent');
   [...host.querySelectorAll('button')].find(button=>button.textContent.trim()==='↳ 답글').click();assert.equal(events[0].id,'reply');
   message.value={...message.value,deleted_at:'now'};await nextTick();assert.match(host.textContent,/연결된 답글은 보존/);assert.equal(host.querySelector('.rp-body'),null);
+  assert.equal(host.querySelector('.rp-remove-placeholder'),null);messageMe.value={id:'one',role:'admin'};await nextTick();host.querySelector('.rp-remove-placeholder').click();assert.equal(removedMessages[0].id,'reply');
+  message.value={...message.value,placeholder_removed_at:'now'};await nextTick();assert.ok(!host.querySelector('.rp-message'));
+
   app.unmount();app=null;
   // The conversation scrolls separately from the composer; list and people panels are optional on mobile.
   const View=(await import(new URL('rp-RoleplayView-'+process.pid+'.mjs',folder).href)).default;

@@ -49,7 +49,7 @@ export async function restoreRoleplayHistory(env,me,history,ctx,client) {
  if(!(await filterRoleplayHistory(env,me,[history])).length)fail('장면 접근 권한이 없습니다.',403);
  const before=JSON.parse(history.before_json),old=await get(env,history.table_name,history.record_id);
  if(!old||before.id!==old.id)fail('복구할 역극 기록을 찾을 수 없습니다.',404);
- const row={...before,revision:old.revision+1,updated_at:stamp()};
+ const row={...before,...(history.table_name==='rp_messages'?{placeholder_removed_at:before.placeholder_removed_at??null}:{}),revision:old.revision+1,updated_at:stamp()};
  return commit(env,me,history.table_name,row,old,[],ctx,client);
 }
 async function checkAssets(env,me,paths,sceneId) {
@@ -193,6 +193,16 @@ export async function roleplayRoute(req,env,me,ctx) {
   const events=await roleplayEvents(env,me,recipients,row,row,characters,'invite');
   const saved=await commit(env,me,'rp_scenes',row,old,events,ctx,client);
   return json(saved);
+ }
+ if(parts[0]==='messages'&&parts.length===3&&parts[2]==='hide-placeholder'&&req.method==='POST') {
+  if(!isAdmin(me))fail('운영자만 삭제 표시를 제거할 수 있습니다.',403);
+  const old=await get(env,'rp_messages',parts[1]);if(!old)fail('메시지를 찾을 수 없습니다.',404);
+  if(old.scene_id)await accessibleScene(env,me,old.scene_id,characters);
+  if(!old.deleted_at)fail('먼저 삭제된 메시지만 표시를 제거할 수 있습니다.');
+  if(old.placeholder_removed_at)fail('이미 제거된 표시입니다.',409);
+  const expected=Number(req.headers.get('X-Revision'));if(!req.headers.has('X-Revision')||expected!==old.revision)fail('다른 곳에서 수정되었습니다. 새로고침 후 다시 시도하세요.',409);
+  const row={...old,placeholder_removed_at:stamp(),updated_at:stamp(),revision:old.revision+1};
+  await commit(env,me,'rp_messages',row,old,[],ctx,client);return json({ok:true});
  }
  if(parts[0]==='messages'&&req.method==='POST') {
   const input=await req.json();

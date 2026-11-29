@@ -93,7 +93,7 @@ async function saveRecord(env,me,table,input,restore=false,ctx,clientId=''){
   row.character_id??=null;row.target_id??=null;row.post_id??=null;row.parent_id??=null;
   if(row.target_id)await live(env,row.target_id);
   if(old&&['target_id','post_id','parent_id'].some(k=>row[k]!==old[k]))fail('댓글 위치는 변경할 수 없습니다.');
-  if(row.parent_id){const p=await get(env,'comments',row.parent_id);if(!p||p.deleted_at||p.parent_id||p.target_id!==row.target_id||p.post_id!==row.post_id)fail('같은 글의 댓글에만 답글을 작성할 수 있습니다.');}
+  if(row.parent_id){const p=await get(env,'comments',row.parent_id);if(!p||p.deleted_at||p.id===row.id||p.target_id!==row.target_id||p.post_id!==row.post_id)fail('같은 글의 댓글에만 답글을 작성할 수 있습니다.');}
  }
  if(table==='media'){
   row.caption??='';const obj=await env.DB.prepare('SELECT * FROM uploads WHERE path=?').bind(row.path).first();if(!obj||obj.owner_id!==row.owner_id)fail('본인의 업로드 파일을 선택하세요.',403);row.bytes=obj.bytes;row.mime=obj.mime;
@@ -126,7 +126,7 @@ async function backupRoute(req,env,path,ctx){
   const names=[...tables.filter(t=>t!=='questions'||Array.isArray(b.tables?.questions)),...roleplayTables.filter(t=>Array.isArray(b.tables?.[t])),...(Array.isArray(b.tables?.chat_messages)?['chat_messages']:[]),'uploads','history',...(Array.isArray(b.tables?.backup_runs)?['backup_runs']:[]),...(Array.isArray(b.tables?.notifications)?['notifications']:[])];for(const t of names)if(!Array.isArray(b.tables?.[t]))fail('불완전한 백업: '+t);
   for(const u of b.tables.uploads){const obj=await env.MEDIA.head(u.path);if(!obj||obj.size!==u.bytes)fail('이미지 원본을 먼저 복구하세요: '+u.path);}
   const statements=[env.DB.prepare('PRAGMA defer_foreign_keys=ON')];
-  for(const t of names){const schema=await env.DB.prepare('PRAGMA table_info('+t+')').all();const allowed=new Set(schema.results.map(c=>c.name));for(const row of b.tables[t]){const keys=Object.keys(row);if(!keys.length||keys.some(k=>!allowed.has(k)))fail('잘못된 백업 필드');statements.push(env.DB.prepare(`INSERT INTO ${t} (${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')}) ON CONFLICT(${['uploads','rp_assets'].includes(t)?'path':'id'}) DO UPDATE SET ${keys.map(k=>`${k}=excluded.${k}`).join(',')}`).bind(...keys.map(k=>row[k])));}}
+  for(const t of names){const schema=await env.DB.prepare('PRAGMA table_info('+t+')').all();const allowed=new Set(schema.results.map(c=>c.name));for(const originalRow of b.tables[t]){const row=t==='rp_messages'?{...originalRow,placeholder_removed_at:originalRow.placeholder_removed_at??null}:originalRow;const keys=Object.keys(row);if(!keys.length||keys.some(k=>!allowed.has(k)))fail('잘못된 백업 필드');statements.push(env.DB.prepare(`INSERT INTO ${t} (${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')}) ON CONFLICT(${['uploads','rp_assets'].includes(t)?'path':'id'}) DO UPDATE SET ${keys.map(k=>`${k}=excluded.${k}`).join(',')}`).bind(...keys.map(k=>row[k])));}}
   // Supplied snapshot is trusted only after explicit restore-token authentication.
   statements.push(env.DB.prepare('DELETE FROM sessions'),env.DB.prepare('DELETE FROM push_subscriptions'));await env.DB.batch(statements);await publishRealtime(env,{revokeAll:true},ctx);return json({ok:true});
  }

@@ -7,8 +7,8 @@ test('chat UI preserves failed drafts and retries IDs, prevents IME sends, rende
  globalThis.__chatUI={createChatConnection(options){callbacks=options;options.onStatus('live');return {typing(){},stop(){stopped=true;},async older(){return {messages:Array.from({length:9},(_,i)=>make(i+1)),has_more:false};}};},async request(path,options){calls.push(JSON.parse(options.body));if(fail)throw Error('Network failed');return {...calls.at(-1),id:21,member_id:'one',created_at:'2026-11-28T03:01:00Z'};}};
  try{
   for(const name of ['Portrait','ChatView']){const {descriptor}=parse(await readFile(new URL('../src/'+name+'.vue',import.meta.url),'utf8'));let code=compileScript(descriptor,{id:name,inlineTemplate:true}).content;
-   code=code.replace("import {request} from './api';","const {request}=globalThis.__chatUI;");
-   code=code.replace("import {createChatConnection,mergeChatMessages,chatEnterSends} from './chat-client.mjs';","import {mergeChatMessages,chatEnterSends} from '../../src/chat-client.mjs';const {createChatConnection}=globalThis.__chatUI;");
+   code=code.replace(/import\s*\{\s*request\s*\}\s*from\s*['"]\.\/api['"];?/g,"const {request}=globalThis.__chatUI;");
+   code=code.replace(/import\s*\{\s*createChatConnection\s*,\s*mergeChatMessages\s*,\s*chatEnterSends\s*,?\s*\}\s*from\s*['"]\.\/chat-client\.mjs['"];?/g,"import {mergeChatMessages,chatEnterSends} from '../../src/chat-client.mjs';const {createChatConnection}=globalThis.__chatUI;");
    code=code.replace(/from ['"]\.\/Portrait\.vue['"]/g,"from './chat-Portrait-"+process.pid+".mjs'").replace(/from ['"]\.\/([^'"]+\.mjs)['"]/g,(all,name)=>name.startsWith('chat-Portrait-')?all:"from '../../src/"+name+"'");
    const file=new URL('chat-'+name+'-'+process.pid+'.mjs',folder);await writeFile(file,code);files.push(file);
   }

@@ -2046,3 +2046,19 @@ textarea::-webkit-scrollbar {
 .codex-hero .codex-rule {
   margin-inline: auto;
 }
+
+.comment-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.comment-created-at { color: var(--muted); font: 11px/1.5 var(--font-body); white-space: nowrap; }
+
+.comment-row.reply { margin-left: calc(var(--comment-depth, 1) * 18px); }
+.comment-row .comment-reply-context { margin: 6px 0 0; color: var(--muted); font: 11px/1.5 var(--font-body); }
+@media (max-width: 768px) {
+  .comment-row.reply { margin-left: calc(var(--comment-depth, 1) * 10px); }
+}
+
+.relation-edit-button { margin: 8px 6px 0 0; }
+
+.comment-parent-preview { display: block; margin-top: 3px; padding-inline-start: 8px; border-inline-start: 2px solid var(--line); overflow-wrap: anywhere; }
+.comment-editor-slot:empty { display: none; }
+.comment-editor-slot .comment-form { margin: 14px 0 0; box-shadow: none; }
+.comment-selected-parent { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
