@@ -2062,3 +2062,10 @@ textarea::-webkit-scrollbar {
 .comment-editor-slot:empty { display: none; }
 .comment-editor-slot .comment-form { margin: 14px 0 0; box-shadow: none; }
 .comment-selected-parent { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+
+/* Signed affection: neutral at the centre, rivalry left, friendly right. */
+.affection-meter { position: relative; overflow: visible; }
+.affection-meter::after { content: ''; position: absolute; left: 50%; top: -2px; width: 1px; height: 9px; background: var(--muted); }
+.affection-meter > span { position: absolute; top: 0; }
+.affection-meter.is-negative > span { background: #527ca6; }
+.affection-range-labels { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }

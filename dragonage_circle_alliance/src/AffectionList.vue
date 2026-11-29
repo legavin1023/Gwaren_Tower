@@ -15,7 +15,7 @@
           <router-link :to="'/characters/'+row.source.id" class="affection-character character-themed" :style="characterTheme(row.source)"><Portrait :character="row.source" /><span><strong>{{ row.source.name }}</strong><small>{{ owner(row.source.owner_id) }} · 보내는 캐릭터</small></span></router-link>
           <span v-if="!compact" class="affection-direction" aria-label="에게">→</span>
           <router-link v-if="!compact" :to="'/characters/'+row.target.id" class="affection-character character-themed" :style="characterTheme(row.target)"><Portrait :character="row.target" /><span><strong>{{ row.target.name }}</strong><small>{{ owner(row.target.owner_id) }} · 받는 캐릭터</small></span></router-link>
-          <div class="affection-score"><strong>♥ {{ row.value }} <small>/ 100</small></strong><div class="affection-meter" role="meter" :aria-label="row.source.name+' → '+row.target.name+' 호감도'" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="row.value"><span :style="{width:row.value+'%'}"></span></div></div>
+          <div class="affection-score"><strong>{{ row.value > 0 ? "프랜들리" : row.value < 0 ? "라이벌리" : "중립" }} · {{ row.value > 0 ? "+" : "" }}{{ row.value }}</strong><div :class="['affection-meter', {'is-negative': row.value < 0}]" role="meter" :aria-label="row.source.name+' → '+row.target.name+' 호감도'" aria-valuemin="-100" aria-valuemax="100" :aria-valuenow="row.value"><span :style="{width:Math.abs(row.value)/2+'%',left:(row.value < 0 ? 50+row.value/2 : 50)+'%'}"></span></div></div>
         </div>
         <p class="affection-note" :class="{muted:!row.note}">{{ row.note || '감정 설명이 없습니다.' }}</p>
         <small v-if="row.updated_at" class="affection-updated">{{ date(row.updated_at) }} 수정</small>

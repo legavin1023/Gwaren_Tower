@@ -80,7 +80,7 @@ async function saveRecord(env,me,table,input,restore=false,ctx,clientId=''){
   if(old&&(source.id!==old.source_id||target.id!==old.target_id))fail('등록된 캐릭터는 바꿀 수 없습니다.');
   if(table==='affection'){
    if(source.owner_id!==me.id)fail('본인 캐릭터의 호감도만 수정할 수 있습니다.',403);row.note??='';
-   if(!Number.isInteger(row.value)||row.value<0||row.value>100||row.value%5)fail('호감도는 0~100 사이의 5 단위입니다.');
+   if(!Number.isInteger(row.value)||row.value<-100||row.value>100||row.value%5)fail('호감도는 -100~100 사이의 5 단위입니다.');
   }else{row.kind??='사용자 지정';row.description??='';row.directed=!!row.directed;row.status??='pending';row.status=relationshipStatus(me,old,row,source,target);}
  }
  if(['posts','comments','media'].includes(table)&&row.character_id){const actor=await live(env,row.character_id);if(actor.owner_id!==row.owner_id)fail('작성자 소유 캐릭터만 선택할 수 있습니다.',403);}

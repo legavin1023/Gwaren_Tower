@@ -395,16 +395,16 @@
                   </option></select
                 ><template v-if="affSource"
                   ><p>{{ name(affSource) }} → {{ character.name }}</p>
-                  <p class="aff-value">♥ {{ affValue }} <small>/ 100</small></p>
+                  <p class="aff-value">{{ affValue > 0 ? "프랜들리" : affValue < 0 ? "라이벌리" : "중립" }} · {{ affValue > 0 ? "+" : "" }}{{ affValue }}</p>
                   <input
                     v-model.number="affValue"
                     type="range"
-                    min="0"
+                    min="-100"
                     max="100"
                     step="5"
                     class="aff-range"
                     aria-label="호감도"
-                  /><textarea
+                  /><p class="muted affection-range-labels"><span>라이벌리 -100</span><span>중립 0</span><span>프랜들리 +100</span></p><textarea
                     v-model="affNote"
                     class="form-textarea"
                     placeholder="짧은 감정 설명 (선택)"

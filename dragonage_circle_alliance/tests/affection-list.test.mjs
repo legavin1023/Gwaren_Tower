@@ -35,7 +35,10 @@ test('affection list keeps directional and zero scores, filters owned endpoints,
   assert.equal(host.querySelector('.affection-filters'),null);assert.equal(host.querySelector('.affection-direction'),null);assert.equal(host.querySelector('.affection-character strong').textContent,'네리스');
   targetCharacterId.value='c';await nextTick();assert.deepEqual(scores(),[0]);
   targetCharacterId.value='b';await nextTick();assert.deepEqual(scores(),[75]);
-  targetCharacterId.value='none';await nextTick();assert.deepEqual(scores(),[]);assert.match(host.textContent,/이 캐릭터를 향한 호감도 기록이 없습니다/);
+  affection.value[0].value=-75;await nextTick();assert.deepEqual(scores(),[-75]);
+  const meter=host.querySelector('[role="meter"]');assert.equal(meter.getAttribute('aria-valuemin'),'-100');assert.equal(meter.querySelector('span').style.width,'37.5%');assert.equal(meter.querySelector('span').style.left,'12.5%');assert.match(host.textContent,/라이벌리 · -75/);
+  compact.value=false;targetCharacterId.value='';await nextTick();await change('호감도 정렬','low');assert.deepEqual(scores(),[-75,0,45]);assert.match(host.textContent,/프랜들리 · \+45/);assert.match(host.textContent,/중립 · 0/);
+  compact.value=true;targetCharacterId.value='none';await nextTick();assert.deepEqual(scores(),[]);assert.match(host.textContent,/이 캐릭터를 향한 호감도 기록이 없습니다/);
   compact.value=false;targetCharacterId.value='';affection.value=[];await nextTick();assert.match(host.textContent,/아직 등록된 호감도가 없습니다/);
  }finally{app?.unmount();for(const file of files)await unlink(file);await window.happyDOM.abort();window.close();for(const[name,value]of previous)if(value===undefined)delete globalThis[name];else globalThis[name]=value;}
 });
