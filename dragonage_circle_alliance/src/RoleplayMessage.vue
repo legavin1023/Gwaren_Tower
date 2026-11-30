@@ -14,7 +14,7 @@
           <time :datetime="message.created_at" :title="fullDate(message.created_at)">{{ date(message.created_at) }}</time>
           <small v-if="message.revision > 1 && !message.deleted_at">수정됨</small>
         </div>
-        <BookmarkButton v-if="!message.deleted_at" type="message" :target-id="message.id" />
+        <BookmarkButton v-if="!message.deleted_at" type="message" :target-id="message.id" compact />
         <div v-if="!message.deleted_at || canRemovePlaceholder" class="rp-message-actions">
           <button v-if="!message.deleted_at && canReply && !preview" class="text-button" @click="$emit('reply',message)">{{ original ? '댓글 쓰기' : '↳ 답글' }}</button>
           <button v-if="!message.deleted_at && message.owner_id === me.id" class="text-button" @click="$emit('edit',message)">수정</button>

@@ -752,8 +752,9 @@
                 :can-delete="own"
                 @remove="(id) => (deleteTarget = { table: 'media', id })"
               />
-              <BookmarkButton v-if="['art','story'].includes(post.category)" type="post" :target-id="post.id" :version="activityVersion" />
-              <div v-if="own(post)" class="toolbar">
+              <div v-if="own(post) || ['art','story'].includes(post.category)" class="toolbar post-detail-actions">
+                <BookmarkButton v-if="['art','story'].includes(post.category)" type="post" :target-id="post.id" :version="activityVersion" />
+                <template v-if="own(post)">
                 <button class="outline-button" @click="editPost(post)">
                   글 수정</button
                 ><button class="outline-button" @click="openMedia('', post.id)">
@@ -764,6 +765,7 @@
                 >
                   삭제
                 </button>
+                </template>
               </div>
             </article>
             <h3>댓글</h3>

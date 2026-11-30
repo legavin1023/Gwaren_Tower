@@ -82,8 +82,7 @@
 
     <template v-else-if="currentScene || currentThread">
       <header v-if="currentScene" class="card rp-scene-header">
-        <div class="rp-scene-heading"><div><span class="rp-eyebrow">ROLEPLAY · {{ currentScene.location || '자유 장면' }}</span><h2>{{ currentScene.title }}</h2><p class="muted">참여 캐릭터 {{ participantCharacters.length }}명 · {{ statuses[currentScene.status] }}</p></div><div class="rp-scene-header-actions"><button class="outline-button rp-people-toggle" :aria-pressed="peopleOpen" @click="peopleOpen = !peopleOpen">참여 캐릭터</button><button v-if="canManage" type="button" class="outline-button rp-archive-button" :disabled="busy" @click="toggleArchive">{{ busy ? '저장 중…' : currentScene.status === 'archived' ? '보관 해제' : '보관' }}</button></div></div>
-        <BookmarkButton type="scene" :target-id="currentScene.id" :version="version" />
+        <div class="rp-scene-heading"><div><span class="rp-eyebrow">ROLEPLAY · {{ currentScene.location || '자유 장면' }}</span><h2>{{ currentScene.title }}</h2><p class="muted">참여 캐릭터 {{ participantCharacters.length }}명 · {{ statuses[currentScene.status] }}</p></div><div class="rp-scene-header-actions"><BookmarkButton type="scene" :target-id="currentScene.id" :version="version" /><button class="outline-button rp-people-toggle" :aria-pressed="peopleOpen" @click="peopleOpen = !peopleOpen">참여 캐릭터</button><button v-if="canManage" type="button" class="outline-button rp-archive-button" :disabled="busy" @click="toggleArchive">{{ busy ? '저장 중…' : currentScene.status === 'archived' ? '보관 해제' : '보관' }}</button></div></div>
         <GuardedImage v-if="currentScene.image_path" :path="currentScene.image_path" :warning="currentScene.image_warning || 'normal'" :warning-text="currentScene.image_warning_text" alt="장면 대표 이미지" class="rp-scene-cover" />
         <p class="prose">{{ currentScene.description }}</p>
         <details class="rp-scene-options"><summary>장면 정보 · 참여 · 설정</summary>

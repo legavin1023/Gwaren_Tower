@@ -41,7 +41,7 @@ test('roleplay workspace toggles panels, keeps the composer separate, restores d
  try{
   const clientSource=(await readFile(new URL('../src/roleplay-client.mjs',import.meta.url),'utf8')).replace(/import \{request, imageBlob\} from ['"]\.\/api['"];?/g,'const {request,imageBlob}=globalThis.__roleplayTestApi;').replace(/from ['"]\.\/image\.mjs['"]/g,"from '../../src/image.mjs'");
   const clientFile=new URL('rp-client-'+process.pid+'.mjs',folder);await writeFile(clientFile,clientSource);generated.push(clientFile);
-  const sources=['GuardedImage','ImageWarningFields','BookmarkButton','Portrait','MentionText','RoleplayText','RoleplayEditor','RoleplayMessage','RoleplayView'];
+  const sources=['CodexIcon','GuardedImage','ImageWarningFields','BookmarkButton','Portrait','MentionText','RoleplayText','RoleplayEditor','RoleplayMessage','RoleplayView'];
   for(const source of sources){
    const {descriptor}=parse(await readFile(new URL('../src/'+source+'.vue',import.meta.url),'utf8'));
    let code=compileScript(descriptor,{id:source,inlineTemplate:true}).content.replaceAll("'./affiliation.mjs'","'../../src/affiliation.mjs'");
