@@ -21,7 +21,8 @@
     </select>
     <div class="rp-attachments">
       <div v-for="path in attachments" :key="path">
-        <a v-if="previews[path]" :href="previews[path]" target="_blank" rel="noopener"><img :src="previews[path]" alt="역극 첨부 이미지" /></a>
+        <GuardedImage :path="path" :warning="warnings[path]?.warning || 'normal'" :warning-text="warnings[path]?.warning_text" alt="역극 첨부 이미지" />
+        <ImageWarningFields :model-value="warnings[path] || {}" @update:model-value="value=>warnings[path]=value" />
         <button type="button" class="text-button" :disabled="busy" @click="attachments = attachments.filter(item => item !== path)">첨부 삭제</button>
       </div>
     </div>
@@ -39,9 +40,11 @@
   </form>
 </template>
 <script setup>
+import GuardedImage from './GuardedImage.vue';
+import ImageWarningFields from './ImageWarningFields.vue';
 import {affiliationOptions,affiliationType,affiliationLabel} from './affiliation.mjs';
-import {ref,computed,watch,onBeforeUnmount} from 'vue';
-import {request,imageBlob} from './api';
+import {ref,computed,watch} from 'vue';
+import {request} from './api';
 import {validateAttachments} from './image.mjs';
 import {uploadRoleplay} from './roleplay-client.mjs';
 import {roleplayDraftKey} from './roleplay-domain.mjs';
@@ -49,10 +52,10 @@ import Portrait from './Portrait.vue';
 import RoleplayText from './RoleplayText.vue';
 const props=defineProps({me:Object,actors:Array,characters:Array,sceneId:String,threadRootId:String,reply:Object,editing:Object,context:String,images:Object,compact:Boolean});
 const emit=defineEmits(['saved','cancel']);
-const actor=ref(props.editing ? props.editing.character_id || '' : props.actors[0]?.id || ''),body=ref(''),attachments=ref([]),previews=ref({}),busy=ref(false),error=ref(''),draftStatus=ref('이 기기에 자동 저장됩니다'),requestId=ref(crypto.randomUUID());
+const actor=ref(props.editing ? props.editing.character_id || '' : props.actors[0]?.id || ''),body=ref(''),warnings=ref({}),attachments=ref([]),busy=ref(false),error=ref(''),draftStatus=ref('이 기기에 자동 저장됩니다'),requestId=ref(crypto.randomUUID());
 const inputId='rp-body-'+crypto.randomUUID(),selected=computed(()=>props.characters.find(character=>character.id===actor.value));
 defineExpose({focus:()=>document.getElementById(inputId)?.focus({preventScroll:true})});
-let disposed=false,restoring=false;
+let restoring=false;
 function mention(event) {
  const character=props.characters.find(row=>row.id===event.target.value);
  if(character)body.value+=' @['+character.name+']('+character.id+')';
@@ -61,7 +64,7 @@ function mention(event) {
 const key=who=>roleplayDraftKey(props.me.id,props.context,who);
 function persist(who=actor.value) {
  if(restoring)return;
- try{localStorage.setItem(key(who),JSON.stringify({body:body.value,attachments:attachments.value,request_id:requestId.value}));draftStatus.value='이 기기에 임시 저장됨';}catch{draftStatus.value='임시 저장을 사용할 수 없습니다';}
+ try{localStorage.setItem(key(who),JSON.stringify({body:body.value,attachments:attachments.value,attachment_warnings:warnings.value,request_id:requestId.value}));draftStatus.value='이 기기에 임시 저장됨';}catch{draftStatus.value='임시 저장을 사용할 수 없습니다';}
 }
 function restore() {
  restoring=true;
@@ -69,17 +72,12 @@ function restore() {
  body.value=typeof saved?.body==='string'?saved.body:(props.editing?.body||'');
  requestId.value=saved?.request_id||crypto.randomUUID();
  attachments.value=Array.isArray(saved?.attachments)?saved.attachments.filter(path=>typeof path==='string'):[...(props.editing?.attachments||[])];
+ warnings.value=saved?.attachment_warnings || JSON.parse(JSON.stringify(props.editing?.attachment_warnings || {}));
  restoring=false;draftStatus.value=saved?'임시 저장한 글을 불러왔습니다':'이 기기에 자동 저장됩니다';
 }
 watch(actor,(_,previous)=>{persist(previous);restore();},{flush:'sync'});
-watch([body,attachments],()=>persist(),{deep:true,flush:'sync'});
+watch([body,attachments,warnings],()=>persist(),{deep:true,flush:'sync'});
 restore();
-watch(attachments,async paths=>{
- for(const path of paths)if(!previews.value[path]){
-  const url=await imageBlob(path).catch(()=>'');if(!url)continue;
-  if(disposed)URL.revokeObjectURL(url);else previews.value[path]=url;
- }
-},{immediate:true});
 async function attach(event) {
  const files=Array.from(event.target.files||[]);event.target.value='';
  if(busy.value)return;busy.value=true;error.value='';
@@ -90,11 +88,11 @@ async function submit() {
  if(busy.value||(!body.value.trim()&&!attachments.value.length))return;
  busy.value=true;error.value='';
  try{
-  const value={...(props.editing?{id:props.editing.id,revision:props.editing.revision}:{}),request_id:requestId.value,character_id:props.editing?.character_id??(actor.value||null),scene_id:props.sceneId||null,parent_id:props.editing ? props.editing.parent_id??null : props.reply?.id||props.threadRootId||null,body:body.value,attachments:attachments.value};
+  const value={...(props.editing?{id:props.editing.id,revision:props.editing.revision}:{}),request_id:requestId.value,character_id:props.editing?.character_id??(actor.value||null),scene_id:props.sceneId||null,parent_id:props.editing ? props.editing.parent_id??null : props.reply?.id||props.threadRootId||null,body:body.value,attachments:attachments.value,attachment_warnings:Object.fromEntries(attachments.value.map(path=>[path,warnings.value[path]||{}]))};
   const saved=await request('/roleplay/messages',{method:'POST',body:JSON.stringify(value)});
-  restoring=true;body.value='';attachments.value=[];requestId.value=crypto.randomUUID();try{localStorage.removeItem(key(actor.value));}catch{}restoring=false;draftStatus.value='이 기기에 자동 저장됩니다';
+  restoring=true;body.value='';attachments.value=[];warnings.value={};requestId.value=crypto.randomUUID();try{localStorage.removeItem(key(actor.value));}catch{}restoring=false;draftStatus.value='이 기기에 자동 저장됩니다';
   emit('saved',saved);
  }catch(e){error.value=e.message;}finally{busy.value=false;}
 }
-onBeforeUnmount(()=>{disposed=true;Object.values(previews.value).forEach(url=>URL.revokeObjectURL(url));});
+
 </script>

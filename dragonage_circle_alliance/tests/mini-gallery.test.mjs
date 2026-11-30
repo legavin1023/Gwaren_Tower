@@ -1,3 +1,4 @@
+import {compileComponent} from './component-helper.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdir,unlink} from 'node:fs/promises';
@@ -9,10 +10,11 @@ test('mini gallery displays full images separately, emits multiple attachments a
  const previous=new Map(names.map(name=>[name,globalThis[name]]));
  for(const name of names)globalThis[name]=name==='window'?window:window[name];
  const folder=new URL('../.wrangler/component-tests/',import.meta.url);await mkdir(folder,{recursive:true});
+ const dependencyFiles=[];const guarded=await compileComponent('GuardedImage','mini-child',dependencyFiles);
  const output=new URL('mini-gallery-'+process.pid+'.mjs',folder);let app;
  try{
   const {descriptor}=parse(await readFile(new URL('../src/CharacterMiniGallery.vue',import.meta.url),'utf8'));
-  await writeFile(output,compileScript(descriptor,{id:'mini-gallery',inlineTemplate:true}).content);
+  await writeFile(output,compileScript(descriptor,{id:'mini-gallery',inlineTemplate:true}).content.replace('./GuardedImage.vue',guarded.href));
   const Gallery=(await import(output.href)).default,{createApp,h,ref,nextTick}=await import('vue');
   const editable=ref(true),items=ref([{id:'fullbody',image:'blob:fullbody',caption:'전신'}]),selected=[],removed=[];
   const host=document.createElement('div');document.body.appendChild(host);
@@ -27,7 +29,7 @@ test('mini gallery displays full images separately, emits multiple attachments a
   editable.value=false;await nextTick();assert.equal(host.querySelector('input'),null);assert.equal(host.querySelector('button'),null);assert.ok(host.querySelector('a'));
   items.value=[];await nextTick();assert.equal(host.querySelector('img'),null);assert.match(host.textContent,/사진을 따로 보관/);
  }finally{
-  app?.unmount();await unlink(output);await window.happyDOM.abort();window.close();
+  app?.unmount();await unlink(output);for(const f of dependencyFiles)await unlink(f);await window.happyDOM.abort();window.close();
   for(const[name,value]of previous)if(value===undefined)delete globalThis[name];else globalThis[name]=value;
  }
 });

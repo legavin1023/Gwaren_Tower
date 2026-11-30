@@ -1,3 +1,5 @@
+import {socialRoute} from './social.mjs';
+import {imageWarning} from './image-warnings.mjs';
 import {affectionHistoryRoute} from './affection-history.mjs';
 import {chatRoute} from './chat.mjs';
 export {ChatRoom} from './chat.mjs';
@@ -89,7 +91,7 @@ async function saveRecord(env,me,table,input,restore=false,ctx,clientId=''){
   if((row.category==='notice'||old?.category==='notice')&&!isAdmin(me))fail('공지 작성·수정은 운영자 전용입니다.',403);
   row.body??='';row.character_ids??=[];if(!Array.isArray(row.character_ids)||row.character_ids.length>100)fail('캐릭터 태그를 확인하세요.');for(const key of row.character_ids)await live(env,key);
  }
- if(['comments','media'].includes(table)&&row.post_id){const p=await get(env,'posts',row.post_id);if(!p||p.deleted_at)fail('게시글이 존재하지 않습니다.');if(table==='media'&&!canEdit(me,p))fail('본인 글에만 이미지를 첨부할 수 있습니다.',403);if(table==='media'&&p.category==='art'&&(!old||old.post_id!==row.post_id||old.deleted_at)){const count=await env.DB.prepare('SELECT COUNT(*) AS n FROM media WHERE post_id=? AND deleted_at IS NULL').bind(p.id).first();if(count.n>=10)fail('로그 이미지는 최대 10장까지 첨부할 수 있습니다.');}}
+ if(['comments','media'].includes(table)&&row.post_id){const p=await get(env,'posts',row.post_id);if(!p||p.deleted_at)fail('게시글이 존재하지 않습니다.');if(table==='media'&&!canEdit(me,p))fail('본인 글에만 이미지를 첨부할 수 있습니다.',403);if(table==='media'&&['art','story'].includes(p.category)&&(!old||old.post_id!==row.post_id||old.deleted_at)){const count=await env.DB.prepare('SELECT COUNT(*) AS n FROM media WHERE post_id=? AND deleted_at IS NULL').bind(p.id).first();if(count.n>=10)fail('로그 이미지는 최대 10장까지 첨부할 수 있습니다.');}}
  if(table==='comments'){
   row.character_id??=null;row.target_id??=null;row.post_id??=null;row.parent_id??=null;
   if(row.target_id)await live(env,row.target_id);
@@ -97,7 +99,7 @@ async function saveRecord(env,me,table,input,restore=false,ctx,clientId=''){
   if(row.parent_id){const p=await get(env,'comments',row.parent_id);if(!p||p.deleted_at||p.id===row.id||p.target_id!==row.target_id||p.post_id!==row.post_id)fail('같은 글의 댓글에만 답글을 작성할 수 있습니다.');}
  }
  if(table==='media'){
-  row.caption??='';const obj=await env.DB.prepare('SELECT * FROM uploads WHERE path=?').bind(row.path).first();if(!obj||obj.owner_id!==row.owner_id)fail('본인의 업로드 파일을 선택하세요.',403);row.bytes=obj.bytes;row.mime=obj.mime;
+  Object.assign(row,imageWarning(row.warning,row.warning_text));row.caption??='';const obj=await env.DB.prepare('SELECT * FROM uploads WHERE path=?').bind(row.path).first();if(!obj||obj.owner_id!==row.owner_id)fail('본인의 업로드 파일을 선택하세요.',403);row.bytes=obj.bytes;row.mime=obj.mime;
  }
  for(const f of ['name','title','nickname','kind'])if(fields[table].includes(f)&&(!String(row[f]||'').trim()||String(row[f]).length>(f==='name'&&table==='relationships'?160:f==='title'?200:120)))fail('필수 항목 길이를 확인하세요: '+f);
  row.id=old?.id||id();row.created_at=old?.created_at||now();row.updated_at=now();row.revision=(old?.revision||0)+1;
@@ -112,7 +114,7 @@ async function saveRecord(env,me,table,input,restore=false,ctx,clientId=''){
  return table==='members'?memberView(env,row):row;
 }
 async function snapshot(env){
- const names=[...tables,...roleplayTables,'chat_messages','uploads','history','affection_history_hidden','backup_runs','notifications'];const results=await env.DB.batch(names.map(t=>env.DB.prepare('SELECT * FROM '+t+' ORDER BY created_at,'+(['uploads','rp_assets'].includes(t)?'path':'id'))));return {format:'circle-cloudflare-v1',exported_at:now(),tables:Object.fromEntries(names.map((t,i)=>[t,results[i].results]))};
+ const names=[...tables,...roleplayTables,'chat_messages','bookmarks','uploads','history','affection_history_hidden','backup_runs','notifications'];const results=await env.DB.batch(names.map(t=>env.DB.prepare('SELECT * FROM '+t+' ORDER BY created_at,'+(['uploads','rp_assets'].includes(t)?'path':'id'))));return {format:'circle-cloudflare-v1',exported_at:now(),tables:Object.fromEntries(names.map((t,i)=>[t,results[i].results]))};
 }
 async function backupAuthorized(req,env,restore=false){const expected=restore?env.RESTORE_TOKEN:env.BACKUP_TOKEN;if(!expected||!req.headers.get('Authorization')||await hash(req.headers.get('Authorization'))!==await hash('Bearer '+expected))fail('백업 인증에 실패했습니다.',403);}
 async function backupRoute(req,env,path,ctx){
@@ -124,10 +126,10 @@ async function backupRoute(req,env,path,ctx){
  }
  if(path==='/backup/restore'&&req.method==='POST'){
   await backupAuthorized(req,env,true);const b=await req.json();if(b.format!=='circle-cloudflare-v1')fail('잘못된 백업 형식');
-  const names=[...tables.filter(t=>t!=='questions'||Array.isArray(b.tables?.questions)),...roleplayTables.filter(t=>Array.isArray(b.tables?.[t])),...(Array.isArray(b.tables?.chat_messages)?['chat_messages']:[]),'uploads','history',...(Array.isArray(b.tables?.affection_history_hidden)?['affection_history_hidden']:[]),...(Array.isArray(b.tables?.backup_runs)?['backup_runs']:[]),...(Array.isArray(b.tables?.notifications)?['notifications']:[])];for(const t of names)if(!Array.isArray(b.tables?.[t]))fail('불완전한 백업: '+t);
+  const names=[...tables.filter(t=>t!=='questions'||Array.isArray(b.tables?.questions)),...roleplayTables.filter(t=>Array.isArray(b.tables?.[t])),...(Array.isArray(b.tables?.chat_messages)?['chat_messages']:[]),...(Array.isArray(b.tables?.bookmarks)?['bookmarks']:[]),'uploads','history',...(Array.isArray(b.tables?.affection_history_hidden)?['affection_history_hidden']:[]),...(Array.isArray(b.tables?.backup_runs)?['backup_runs']:[]),...(Array.isArray(b.tables?.notifications)?['notifications']:[])];for(const t of names)if(!Array.isArray(b.tables?.[t]))fail('불완전한 백업: '+t);
   for(const u of b.tables.uploads){const obj=await env.MEDIA.head(u.path);if(!obj||obj.size!==u.bytes)fail('이미지 원본을 먼저 복구하세요: '+u.path);}
   const statements=[env.DB.prepare('PRAGMA defer_foreign_keys=ON')];
-  for(const t of names){const schema=await env.DB.prepare('PRAGMA table_info('+t+')').all();const allowed=new Set(schema.results.map(c=>c.name));for(const originalRow of b.tables[t]){const row=t==='rp_messages'?{...originalRow,placeholder_removed_at:originalRow.placeholder_removed_at??null}:originalRow;const keys=Object.keys(row);if(!keys.length||keys.some(k=>!allowed.has(k)))fail('잘못된 백업 필드');statements.push(env.DB.prepare(`INSERT INTO ${t} (${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')}) ON CONFLICT(${['uploads','rp_assets'].includes(t)?'path':'id'}) DO UPDATE SET ${keys.map(k=>`${k}=excluded.${k}`).join(',')}`).bind(...keys.map(k=>row[k])));}}
+  for(const t of names){const schema=await env.DB.prepare('PRAGMA table_info('+t+')').all();const allowed=new Set(schema.results.map(c=>c.name));for(const originalRow of b.tables[t]){const row=t==='rp_messages'?{...originalRow,placeholder_removed_at:originalRow.placeholder_removed_at??null,attachment_warnings:originalRow.attachment_warnings??'{}'}:t==='media'?{...originalRow,warning:originalRow.warning??'normal',warning_text:originalRow.warning_text??''}:t==='rp_scenes'?{...originalRow,image_warning:originalRow.image_warning??'normal',image_warning_text:originalRow.image_warning_text??''}:originalRow;const keys=Object.keys(row);if(!keys.length||keys.some(k=>!allowed.has(k)))fail('잘못된 백업 필드');statements.push(env.DB.prepare(`INSERT INTO ${t} (${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')}) ON CONFLICT(${['uploads','rp_assets'].includes(t)?'path':'id'}) DO UPDATE SET ${keys.map(k=>`${k}=excluded.${k}`).join(',')}`).bind(...keys.map(k=>row[k])));}}
   // Supplied snapshot is trusted only after explicit restore-token authentication.
   statements.push(env.DB.prepare('DELETE FROM sessions'),env.DB.prepare('DELETE FROM push_subscriptions'));await env.DB.batch(statements);await publishRealtime(env,{revokeAll:true},ctx);return json({ok:true});
  }
@@ -145,6 +147,7 @@ async function routeRequest(req,env,ctx){
   await limitMemberWrite(req,env,path,me);
   if(path.startsWith('/chat/'))return await chatRoute(req,env,me,await hash(cookie(req,'circle_session')));
   if(/^\/affection\/[^/]+\/changes(?:\/[^/]+)?$/.test(path))return await affectionHistoryRoute(req,env,me,ctx);
+  if(path.startsWith('/bookmarks')||/^\/characters\/[^/]+\/activity$/.test(path))return await socialRoute(req,env,me,ctx);
   if(path==='/me')return json(me);
   if(path.startsWith('/roleplay/'))return await roleplayRoute(req,env,me,ctx);
   if(path==='/live')return await openRealtime(req,env,me,await hash(cookie(req,'circle_session')));

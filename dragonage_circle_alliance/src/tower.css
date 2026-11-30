@@ -2648,3 +2648,50 @@ input[type="range"] {
     gap: 6px;
   }
 }
+
+/* Shared activity, bookmarks and per-attachment reading notices. */
+.activity-records { min-width: 0; }
+.activity-records > label { display: block; max-width: 22rem; margin-bottom: 1rem; }
+.activity-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: .6rem; padding: 1rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.activity-row time { color: var(--muted); font-size: .875rem; }
+.activity-characters { display: flex; flex-wrap: wrap; gap: .6rem; width: 100%; }
+.bookmark-control { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; }
+.guarded-image { position: relative; display: flex; flex-direction: column; gap: .5rem; min-width: 0; max-width: 100%; }
+.guarded-image-link { display: block; min-height: 0; }
+.guarded-image img { display: block; max-width: 100%; max-height: 70vh; object-fit: contain; }
+.guarded-image .image-cover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .65rem; width: 100%; min-height: 10rem; padding: 1rem; border: 1px solid var(--line); background: var(--field); color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
+.image-cover span, .image-cover small { font-size: .875rem; }
+.guarded-image .image-rehide { align-self: center; }
+.image-slider-stage > .guarded-image { width: 100%; height: 100%; justify-content: center; }
+.image-slider-stage .image-cover { flex: 1; }
+.image-slider-stage .guarded-image img { margin: auto; max-height: 100%; }
+.image-warning-fields { display: grid; gap: .65rem; margin: .7rem 0; }
+.image-warning-fields label { min-width: 0; font-size: .875rem; }
+.post-image-slots { grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); }
+.post-image-slot:has(.image-warning-fields) { aspect-ratio: auto; padding: .5rem; overflow: visible; }
+.post-image-slot > .guarded-image { min-height: 10rem; }
+.post-image-slot > .guarded-image img { height: 10rem; width: 100%; }
+.editor .post-image-slot .image-warning-fields label { display: block; height: auto; font-size: .875rem; text-align: left; }
+.post-image-slot .guarded-image button { position: static; width: auto; height: auto; border-radius: 4px; padding: .6rem; background: var(--field); color: var(--ink); font-size: 1rem; }
+.post-image-slot .image-warning-fields { padding-bottom: 1rem; }
+.post-image-slot > span { top: .5rem; bottom: auto; }
+.rp-message .bookmark-control { font-size: .875rem; }
+.rp-cover-thumb .image-cover { min-height: 6rem; }
+@media (max-width: 480px) {
+ .activity-row { align-items: flex-start; }
+ .activity-row > a { flex-basis: 100%; }
+ .editor .post-image-slots { grid-template-columns: 1fr; }
+}
+
+.character-mini-gallery-images .guarded-image { height: 100%; }
+.character-mini-gallery-images li:has(.is-covered),
+.profile-hero .character-mini-gallery-images li:has(.is-covered) { width: 180px; height: auto; min-height: 100px; }
+.character-mini-gallery-images .image-cover { min-height: 100px; padding: .5rem; }
+.character-mini-gallery-images .image-rehide { font-size: .875rem; }
+.profile-hero .character-mini-gallery-images { overflow-x: auto; }
+.rp-attachments > .guarded-image { width: min(260px,100%); }
+.rp-scene-cover.guarded-image { max-height: none; }
+.rp-scene-cover.guarded-image img { max-height: 240px; }
+.rp-cover-thumb.guarded-image { width: 160px; height: auto; }
+.rp-cover-thumb.guarded-image img { max-height: 100px; }
+@media(max-width:600px) { .rp-cover-thumb.guarded-image { width: 120px; } }

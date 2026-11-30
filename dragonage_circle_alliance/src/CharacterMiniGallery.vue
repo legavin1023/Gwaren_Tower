@@ -6,10 +6,7 @@
     <input v-if="editable" ref="input" type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif" @change="select" />
     <ul v-if="items.length || editable" class="character-mini-gallery-images">
       <li v-for="item in items" :key="item.id">
-        <a :href="item.image" target="_blank" rel="noopener" :aria-label="(item.caption || '전신·외관 사진') + ' 원본 보기'">
-          <img v-if="item.image" :src="item.image" :alt="item.caption || '전신·외관 사진'" loading="lazy" />
-          <span v-else>이미지</span>
-        </a>
+        <GuardedImage :path="item.path" :image="item.image" :warning="item.warning || 'normal'" :warning-text="item.warning_text" :alt="item.caption || '전신·흉상 사진'" />
         <button v-if="editable" type="button" class="character-mini-gallery-remove" aria-label="갤러리 이미지 삭제" @click="$emit('remove', item)">×</button>
       </li>
       <li v-if="editable">
@@ -24,6 +21,7 @@
   </section>
 </template>
 <script setup>
+import GuardedImage from './GuardedImage.vue';
 import { ref } from 'vue';
 defineProps({ items: { type: Array, default: () => [] }, editable: Boolean });
 const emit = defineEmits(['select', 'remove']);

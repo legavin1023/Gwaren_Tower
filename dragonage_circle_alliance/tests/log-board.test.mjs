@@ -1,3 +1,4 @@
+import {compileComponent} from './component-helper.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdir,unlink} from 'node:fs/promises';
@@ -10,12 +11,13 @@ test('log views show the same posts, text mode has no images, tags retain color 
  const {createApp,h,ref,nextTick}=await import('vue');const {createRouter,createMemoryHistory}=await import('vue-router');
  const folder=new URL('../.wrangler/component-tests/',import.meta.url);await mkdir(folder,{recursive:true});const files=[];let app;
  try{
+  const guardedFiles=[];const guarded=await compileComponent('GuardedImage','log-child',guardedFiles);
   for(const source of ['ImageSlider','LogBoard']){
    const {descriptor}=parse(await readFile(new URL('../src/'+source+'.vue',import.meta.url),'utf8'));
-   const code=compileScript(descriptor,{id:source,inlineTemplate:true}).content.replaceAll("'./character-theme.mjs'","'../../src/character-theme.mjs'").replaceAll("'./ImageSlider.vue'","'./log-ImageSlider-"+process.pid+".mjs'");
+   const code=compileScript(descriptor,{id:source,inlineTemplate:true}).content.replaceAll('./GuardedImage.vue',guarded.href).replaceAll("'./character-theme.mjs'","'../../src/character-theme.mjs'").replaceAll("'./ImageSlider.vue'","'./log-ImageSlider-"+process.pid+".mjs'");
    const file=new URL('log-'+source+'-'+process.pid+'.mjs',folder);await writeFile(file,code);files.push(file);
   }
-  const Board=(await import(files[1].href)).default;
+  const Board=(await import(files[1].href)).default;files.push(...guardedFiles);
   const posts=ref([{id:'a',category:'art',title:'First log',owner_id:'owner',character_ids:['c'],created_at:'2026-11-17T01:00:00Z'},{id:'story',category:'story',title:'Exclude story'},{id:'b',category:'art',title:'Second log',owner_id:'owner',character_ids:[],created_at:'2026-11-17T02:00:00Z'},{id:'removed',category:'art',deleted_at:'now'}]);
   const media=[{id:'m1',post_id:'a',image:'blob:first'},{id:'m2',post_id:'a',image:'blob:second'}];let creates=0;
   const router=createRouter({history:createMemoryHistory(),routes:[{path:'/:pathMatch(.*)*',component:{render:()=>null}}]});await router.push('/board/art');

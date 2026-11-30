@@ -304,7 +304,7 @@
                     :aria-pressed="profileTab === 'roleplay'"
                     @click="profileTab = 'roleplay'"
                   >
-                    역극 기록
+                    교류 기록
                   </button>
                 </nav>
                 <template v-if="profileTab === 'profile'">
@@ -354,13 +354,7 @@
                     </p>
                   </template>
                 </template>
-                <RoleplayRecords
-                  v-else
-                  :key="character.id"
-                  :character-ids="[character.id]"
-                  :characters="characters"
-                  :version="roleplayVersion"
-                />
+                <ActivityRecords v-else :character-id="character.id" :characters="characters" :version="activityVersion + roleplayVersion" />
               </section>
               <section class="card">
                 <div class="affection-profile-heading">
@@ -490,18 +484,6 @@
                 />
               </section>
             </div>
-            <h3>연결된 이야기와 작품</h3>
-            <router-link
-              v-for="p in posts.filter(
-                (p) =>
-                  p.character_id === character.id ||
-                  p.character_ids.includes(character.id),
-              )"
-              :key="p.id"
-              class="card post-row"
-              :to="'/board/' + p.category + '/' + p.id"
-              >{{ p.title }}</router-link
-            >
             <CharacterQuestions
               :character="character"
               :questions="questions"
@@ -510,7 +492,7 @@
               :busy="busy"
               @save="submitQuestion"
               @remove="(id) => (deleteTarget = { table: 'questions', id })" />
-            <h3>교류 기록</h3>
+            <h3>프로필 방명록</h3>
             <CommentsPanel
               :comments="comments.filter((c) => c.target_id === character.id)"
               :characters="characters"
@@ -527,6 +509,7 @@
             삭제되었거나 존재하지 않는 캐릭터입니다.
           </p></template
         >
+        <ActivityRecords v-else-if="route.path === '/bookmarks'" bookmarks :version="activityVersion + roleplayVersion" />
         <ChatView v-else-if="route.path === '/chat'" :me="viewMe" :members="members" :characters="characters" />
         <RoleplayView
           v-else-if="route.path.startsWith('/roleplay')"
@@ -769,6 +752,7 @@
                 :can-delete="own"
                 @remove="(id) => (deleteTarget = { table: 'media', id })"
               />
+              <BookmarkButton v-if="['art','story'].includes(post.category)" type="post" :target-id="post.id" :version="activityVersion" />
               <div v-if="own(post)" class="toolbar">
                 <button class="outline-button" @click="editPost(post)">
                   글 수정</button
@@ -1320,7 +1304,7 @@
           >
           <template v-if="modal === 'post'">
             <section
-              v-if="draft.category === 'art'"
+              v-if="['art','story'].includes(draft.category)"
               class="post-attachments"
               aria-label="이미지 첨부"
             >
@@ -1342,14 +1326,8 @@
                   class="post-image-slot"
                 >
                   <template v-if="slot">
-                    <img
-                      :src="slot.preview || slot.image"
-                      :alt="
-                        slot.name ||
-                        slot.caption ||
-                        '첨부 이미지 ' + (index + 1)
-                      "
-                    />
+                    <GuardedImage :path="slot.path" :image="slot.preview || slot.image" :warning="slot.warning || 'normal'" :warning-text="slot.warning_text" :alt="slot.name || slot.caption || '첨부 이미지'" />
+                    <ImageWarningFields :model-value="slot" @update:model-value="value=>updatePostWarning(slot,value)" />
                     <span>{{ index + 1 }}</span>
                     <button
                       type="button"
@@ -1410,6 +1388,7 @@
               >
             </div>
           </template>
+          <ImageWarningFields v-if="modal === 'media'" v-model="draft" />
           <template v-if="modal === 'media'"
             ><label
               >이미지<input
@@ -1495,6 +1474,10 @@ import {
   defineAsyncComponent,
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import ActivityRecords from './ActivityRecords.vue';
+import BookmarkButton from './BookmarkButton.vue';
+import ImageWarningFields from './ImageWarningFields.vue';
+import GuardedImage from './GuardedImage.vue';
 import { request, save, remove, upload, imageBlob, exportAll } from "./api";
 import {
   accountRole,
@@ -1519,9 +1502,6 @@ import RecruitmentEditor from "./RecruitmentEditor.vue";
 import CharacterQuestions from "./CharacterQuestions.vue";
 import RelationshipArchive from "./RelationshipArchive.vue";
 const RoleplayView = defineAsyncComponent(() => import("./RoleplayView.vue"));
-const RoleplayRecords = defineAsyncComponent(() =>
-  import("./RoleplayRecords.vue"),
-);
 import {
   affiliationOptions,
   affiliationType,
@@ -1557,6 +1537,7 @@ const me = ref(null),
   media = ref([]),
   history = ref([]);
 const notificationVersion = ref(0),
+  activityVersion = ref(0),
   roleplayVersion = ref(0),
   profileTab = ref("profile"),
   liveStatus = ref("connecting");
@@ -1569,6 +1550,7 @@ const busy = ref(false),
   modal = ref(""),
   draft = ref({}),
   file = ref(null),
+  postWarningEdits = ref({}),
   postFiles = ref([]),
   galleryFiles = ref([]),
   removedGalleryImages = ref([]),
@@ -1607,6 +1589,7 @@ const navigation = [
   { path: "/board/story", icon: "book", label: "썰 게시판" },
   { path: "/board/art", icon: "image", label: "로그" },
   { path: "/board/notice", icon: "edict", label: "공지" },
+  { path: "/bookmarks", icon: "bookmark", label: "북마크" },
   { path: "/profile", icon: "profile", label: "내 프로필" },
 ];
 const races = ["인간", "엘프", "드워프", "쿠나리"];
@@ -1863,7 +1846,7 @@ async function refreshOnce() {
     ...new Set(
       [
         ...data.characters.map((c) => c.image_path),
-        ...data.media.map((m) => m.path),
+        ...data.media.filter(m=>!m.warning||m.warning==='normal').map((m) => m.path),
       ].filter(Boolean),
     ),
   ];
@@ -1879,7 +1862,7 @@ async function refreshOnce() {
     ...c,
     image: images[c.image_path] || "",
   }));
-  media.value = data.media.map((m) => ({ ...m, image: images[m.path] || "" }));
+  media.value = data.media.map((m) => ({ ...m, image: (!m.warning || m.warning === "normal") ? images[m.path] || "" : "" }));
   members.value = data.members;
   const currentMember = data.members.find((member) => member.id === memberId);
   if (currentMember)
@@ -1893,6 +1876,8 @@ async function refreshOnce() {
   posts.value = data.posts;
   comments.value = data.comments;
   questions.value = data.questions || [];
+  activityVersion.value++;
+  window.dispatchEvent(new Event("circle-bookmarks-refresh"));
 }
 async function logout() {
   await request("/auth/logout", { method: "POST" });
@@ -1956,6 +1941,7 @@ function editPost(p) {
   file.value = null;
   clearPostPreviews();
   removedPostImages.value = [];
+  postWarningEdits.value = Object.fromEntries(media.value.filter(m=>m.post_id===p?.id).map(m=>[m.id,{...m}]));
   modal.value = "post";
   error.value = "";
 }
@@ -1970,10 +1956,7 @@ function openMedia(characterId = "", postId = "") {
   error.value = "";
 }
 const existingPostImages = computed(() =>
-  media.value.filter(
-    (m) =>
-      m.post_id === draft.value.id && !removedPostImages.value.includes(m.id),
-  ),
+  Object.values(postWarningEdits.value).filter(m=>m.post_id===draft.value.id&&!removedPostImages.value.includes(m.id)),
 );
 const postImageCount = computed(
   () => existingPostImages.value.length + postFiles.value.length,
@@ -2030,6 +2013,7 @@ function clearPostPreviews() {
   postFiles.value.forEach((item) => URL.revokeObjectURL(item.preview));
   postFiles.value = [];
 }
+function updatePostWarning(slot,value) { if(slot.file)Object.assign(slot,value);else postWarningEdits.value[slot.id]=value; }
 function removePostImage(slot) {
   if (slot.file) {
     const index = postFiles.value.indexOf(slot);
@@ -2049,6 +2033,7 @@ function selectPostImages(event) {
       ...files.map((file) => ({
         file,
         name: file.name,
+        warning: "normal", warning_text: "",
         preview: URL.createObjectURL(file),
       })),
     );
@@ -2105,7 +2090,7 @@ async function submitDraft() {
         path: image.path,
         caption: image.caption,
       });
-      const preview = await imageBlob(attached.path).catch(() => "");
+      const preview = (!attached.warning || attached.warning === "normal") ? await imageBlob(attached.path).catch(() => "") : "";
       if (preview) urls.push(preview);
       media.value.push({ ...attached, image: preview });
       URL.revokeObjectURL(image.image);
@@ -2121,6 +2106,13 @@ async function submitDraft() {
         (id) => id !== imageId,
       );
     }
+    for(const attachment of existingPostImages.value) {
+      const original=media.value.find(m=>m.id===attachment.id);
+      if(original && (attachment.warning!==original.warning || attachment.warning_text!==original.warning_text)) {
+        const updated=await save('media',{id:attachment.id,revision:attachment.revision,warning:attachment.warning||'normal',warning_text:attachment.warning_text||''});
+        Object.assign(attachment,updated);Object.assign(original,updated);
+      }
+    }
     while (postFiles.value.length) {
       const attachment = postFiles.value[0];
       attachment.path ||= await upload(attachment.file);
@@ -2128,8 +2120,9 @@ async function submitDraft() {
         post_id: saved.id,
         path: attachment.path,
         caption: attachment.name,
+        warning: attachment.warning || "normal", warning_text: attachment.warning_text || "",
       });
-      const preview = await imageBlob(attached.path).catch(() => "");
+      const preview = (!attached.warning || attached.warning === "normal") ? await imageBlob(attached.path).catch(() => "") : "";
       if (preview) urls.push(preview);
       media.value.push({ ...attached, image: preview });
       URL.revokeObjectURL(attachment.preview);

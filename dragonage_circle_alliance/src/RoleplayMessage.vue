@@ -14,6 +14,7 @@
           <time :datetime="message.created_at" :title="fullDate(message.created_at)">{{ date(message.created_at) }}</time>
           <small v-if="message.revision > 1 && !message.deleted_at">수정됨</small>
         </div>
+        <BookmarkButton v-if="!message.deleted_at" type="message" :target-id="message.id" />
         <div v-if="!message.deleted_at || canRemovePlaceholder" class="rp-message-actions">
           <button v-if="!message.deleted_at && canReply && !preview" class="text-button" @click="$emit('reply',message)">{{ original ? '댓글 쓰기' : '↳ 답글' }}</button>
           <button v-if="!message.deleted_at && message.owner_id === me.id" class="text-button" @click="$emit('edit',message)">수정</button>
@@ -26,13 +27,15 @@
         <button v-if="parent && nested && !parent.placeholder_removed_at" type="button" class="rp-reply-reference" :aria-label="parentName+'에게 쓴 답글의 원문 보기'" @click="$emit('parent',parent)">{{ parentName }}에게</button>
         <RoleplayText :text="preview ? roleplayPlainText(message.body,characters,450) : message.body" :characters="characters" />
         <div class="rp-attachments">
-          <a v-for="path in message.attachments" :key="path" :href="images[path]" target="_blank" rel="noopener"><img v-if="images[path]" :src="images[path]" alt="역극 첨부 이미지" loading="lazy" /></a>
+          <GuardedImage v-for="path in message.attachments" :key="path" :path="path" :image="images[path]" :warning="message.attachment_warnings?.[path]?.warning || 'normal'" :warning-text="message.attachment_warnings?.[path]?.warning_text" alt="역극 첨부 이미지" />
         </div>
       </template>
     </div>
   </article>
 </template>
 <script setup>
+import GuardedImage from './GuardedImage.vue';
+import BookmarkButton from './BookmarkButton.vue';
 import {computed} from 'vue';
 import Portrait from './Portrait.vue';
 import RoleplayText from './RoleplayText.vue';

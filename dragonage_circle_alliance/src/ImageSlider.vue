@@ -1,7 +1,8 @@
 <template>
   <section v-if="active" class="image-slider" :class="{'image-slider-compact':compact}" role="region" aria-roledescription="이미지 슬라이드" :aria-label="label" @keydown.left.prevent.stop="move(-1)" @keydown.right.prevent.stop="move(1)">
     <div class="image-slider-stage">
-      <a v-if="active.image && !failed" class="image-slider-main" :href="to ? '#' + to : active.image" :target="to ? undefined : '_blank'" :rel="to ? undefined : 'noopener'" :aria-label="to ? label + ' 글 열기' : '현재 이미지 원본 열기'">
+      <GuardedImage v-if="active.warning && active.warning!=='normal'" :key="active.id+active.warning+active.warning_text" :path="active.path" :warning="active.warning" :warning-text="active.warning_text" :alt="active.caption || label" :to="to" />
+      <a v-else-if="active.image && !failed" class="image-slider-main" :href="to ? '#' + to : active.image" :target="to ? undefined : '_blank'" :rel="to ? undefined : 'noopener'" :aria-label="to ? label + ' 글 열기' : '현재 이미지 원본 열기'">
         <img :key="active.image" :src="active.image" :alt="active.caption || label" :loading="compact ? 'lazy' : 'eager'" @error="failed=true" />
       </a>
       <span v-else class="art-preview-unavailable">이미지를 불러올 수 없습니다.</span>
@@ -13,7 +14,7 @@
     </div>
     <div v-if="items.length > 1" ref="rail" class="image-slider-thumbs" role="group" aria-label="이미지 미리보기">
       <button v-for="(item,i) in items" :key="item.id" type="button" class="image-slider-thumb" :class="{'is-selected':i===index}" :aria-label="(i+1)+'번 이미지 보기'" :aria-pressed="i===index" @click="select(i)">
-        <img v-if="item.image" :src="item.image" alt="" loading="lazy" />
+        <img v-if="item.image && (!item.warning || item.warning==='normal')" :src="item.image" alt="" loading="lazy" />
         <span>{{ i+1 }}</span>
       </button>
     </div>
@@ -24,6 +25,7 @@
   </section>
 </template>
 <script setup>
+import GuardedImage from './GuardedImage.vue';
 import {ref,computed,watch,nextTick} from 'vue';
 const props=defineProps({items:{type:Array,default:()=>[]},label:{type:String,default:'첨부 이미지'},compact:Boolean,to:{type:String,default:''},canDelete:{type:Function,default:()=>false}});
 defineEmits(['remove']);

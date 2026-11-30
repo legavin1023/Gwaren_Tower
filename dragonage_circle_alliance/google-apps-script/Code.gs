@@ -6,7 +6,7 @@ function circleCategoryExports_(snapshot) {
  var t=snapshot.tables,posts=t.posts || [];
  var entries=[
  ['잡담/메시지.json',t.chat_messages || []],
- ['회원/회원.json',t.members],['캐릭터/캐릭터.json',t.characters],
+ ['회원/북마크.json',t.bookmarks || []],['회원/회원.json',t.members],['캐릭터/캐릭터.json',t.characters],
  ['게시판/공지.json',posts.filter(function(p){return p.category==='notice';})],
  ['게시판/썰.json',posts.filter(function(p){return p.category==='story';})],
  ['게시판/그림·로그.json',posts.filter(function(p){return p.category==='art';})],

@@ -49,6 +49,7 @@
       <fieldset><legend>참여 캐릭터</legend><div class="rp-character-choices"><label v-for="character in characters" :key="character.id"><input v-model="sceneDraft.participant_ids" type="checkbox" :value="character.id" />{{ character.name }}</label></div></fieldset>
       <fieldset><legend>참여자 전용 장면에 열람을 허가할 운영자</legend><label v-for="member in admins" :key="member.id"><input v-model="sceneDraft.admin_ids" type="checkbox" :value="member.id" />{{ member.nickname }}</label></fieldset>
       <label>대표 이미지 (선택)<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" @change="coverFile = $event.target.files[0] || null" /></label>
+      <ImageWarningFields :model-value="{warning:sceneDraft.image_warning,warning_text:sceneDraft.image_warning_text}" @update:model-value="value=>Object.assign(sceneDraft,{image_warning:value.warning,image_warning_text:value.warning_text})" />
       <label v-if="sceneDraft.image_path"><input v-model="removeCover" type="checkbox" />기존 대표 이미지 제거</label>
       <div class="toolbar"><button class="primary-button" :disabled="busy">{{ busy ? '저장 중…' : '장면 저장' }}</button><button type="button" class="secondary-button" :disabled="busy" @click="sceneDraft = null">취소</button></div>
     </form>
@@ -64,12 +65,12 @@
         <div v-if="rootPages > 1" class="rp-pagination"><button class="outline-button" :disabled="page <= 1" @click="page--">이전</button><span>{{ page }} / {{ rootPages }}</span><button class="outline-button" :disabled="page >= rootPages" @click="page++">다음</button></div>
       </template>
       <template v-else>
-        <router-link v-for="item in filteredScenes" :key="item.id" :to="'/roleplay/scene/'+item.id" class="card rp-scene-card">
-          <img v-if="images[item.image_path]" :src="images[item.image_path]" alt="장면 대표 이미지" class="rp-cover-thumb" />
-          <div><h3>{{ item.title }}</h3><p>{{ item.location || '장소 미정' }} · {{ statuses[item.status] }}</p><p class="muted">{{ item.visibility === 'participants' ? '참여자 전용' : '동맹 전체 공개' }} · {{ item.join_policy === 'open' ? '공개 참여' : '초대 참여' }}</p>
+        <article v-for="item in filteredScenes" :key="item.id" class="card rp-scene-card">
+          <GuardedImage v-if="item.image_path" :path="item.image_path" :warning="item.image_warning || 'normal'" :warning-text="item.image_warning_text" alt="장면 대표 이미지" class="rp-cover-thumb" />
+          <div><h3><router-link :to="'/roleplay/scene/'+item.id">{{ item.title }}</router-link></h3><p>{{ item.location || '장소 미정' }} · {{ statuses[item.status] }}</p><p class="muted">{{ item.visibility === 'participants' ? '참여자 전용' : '동맹 전체 공개' }} · {{ item.join_policy === 'open' ? '공개 참여' : '초대 참여' }}</p>
           <div class="rp-scene-people"><Portrait v-for="id in item.participant_ids" :key="id" :character="byId(id)" /><small>{{ item.participant_ids.length }} 캐릭터 · 최근 활동 {{ date(activity(item)) }}</small></div></div>
           <span v-if="unread(item)" class="badge">새 글</span>
-        </router-link>
+        </article>
         <p v-if="!filteredScenes.length && !loading" class="empty-state">조건에 맞는 장면이 없습니다.</p>
         <template v-if="tab === 'mine'">
           <h3>참여한 자유 역극</h3>
@@ -82,7 +83,8 @@
     <template v-else-if="currentScene || currentThread">
       <header v-if="currentScene" class="card rp-scene-header">
         <div class="rp-scene-heading"><div><span class="rp-eyebrow">ROLEPLAY · {{ currentScene.location || '자유 장면' }}</span><h2>{{ currentScene.title }}</h2><p class="muted">참여 캐릭터 {{ participantCharacters.length }}명 · {{ statuses[currentScene.status] }}</p></div><div class="rp-scene-header-actions"><button class="outline-button rp-people-toggle" :aria-pressed="peopleOpen" @click="peopleOpen = !peopleOpen">참여 캐릭터</button><button v-if="canManage" type="button" class="outline-button rp-archive-button" :disabled="busy" @click="toggleArchive">{{ busy ? '저장 중…' : currentScene.status === 'archived' ? '보관 해제' : '보관' }}</button></div></div>
-        <img v-if="images[currentScene.image_path]" :src="images[currentScene.image_path]" alt="장면 대표 이미지" class="rp-scene-cover" />
+        <BookmarkButton type="scene" :target-id="currentScene.id" :version="version" />
+        <GuardedImage v-if="currentScene.image_path" :path="currentScene.image_path" :warning="currentScene.image_warning || 'normal'" :warning-text="currentScene.image_warning_text" alt="장면 대표 이미지" class="rp-scene-cover" />
         <p class="prose">{{ currentScene.description }}</p>
         <details class="rp-scene-options"><summary>장면 정보 · 참여 · 설정</summary>
         <p class="muted">{{ currentScene.visibility === 'participants' ? '참여자 전용' : '동맹 전체 공개' }} · {{ currentScene.join_policy === 'open' ? '공개 참여' : '초대 참여' }}</p>
@@ -141,11 +143,14 @@ import {request} from './api';
 import {useRoleplayFeed,uploadRoleplay} from './roleplay-client.mjs';
 import {roleplayPlainText} from './roleplay-domain.mjs';
 import {threadComments} from './domain.mjs';
+import GuardedImage from './GuardedImage.vue';
+import ImageWarningFields from './ImageWarningFields.vue';
+import BookmarkButton from './BookmarkButton.vue';
 import Portrait from './Portrait.vue';
 import RoleplayEditor from './RoleplayEditor.vue';
 import RoleplayMessage from './RoleplayMessage.vue';
 const props=defineProps({me:Object,characters:Array,members:Array,version:Number,liveStatus:String});
-const route=useRoute(),router=useRouter(),{scenes,messages,images,reads,error,loading,sync,ensureImages}=useRoleplayFeed();
+const route=useRoute(),router=useRouter(),{scenes,messages,images,reads,error,loading,sync}=useRoleplayFeed();
 const tabs=[{key:'timeline',label:'전체 타임라인'},{key:'active',label:'진행 중'},{key:'mine',label:'내가 참여한 역극'},{key:'archive',label:'역극 보관소'}];
 const statuses={active:'진행 중',paused:'일시 중단',ended:'종료',archived:'보관'};
 const pageElement=ref(null),transcriptElement=ref(null),composer=ref(null),viewportHeight=ref(680),listOpen=ref(false),peopleOpen=ref(false),writing=ref(false);
@@ -193,8 +198,6 @@ const sidebarEntries=computed(()=>{
  if(detail.value||['timeline','mine'].includes(tab.value))entries.push(...roots.map(root=>({path:'/roleplay/thread/'+root.id,title:root.deleted_at?'삭제된 원글의 대화':roleplayPlainText(root.body,props.characters,50)||'이미지 역극',subtitle:'자유 역극',people:[...new Set(threadMessages(root.id).map(row=>byId(row.character_id)?.name||row.author_name))].filter(Boolean).join(' · '),at:activity(root)})));
  return entries.sort((a,b)=>b.at.localeCompare(a.at));
 });
-const visibleImagePaths=computed(()=>detail.value?[currentScene.value?.image_path,...(currentThread.value?.attachments||[]),...pagedMessages.value.flatMap(row=>row.attachments)]:tab.value==='timeline'?pagedRoots.value.flatMap(row=>row.attachments):filteredScenes.value.map(scene=>scene.image_path));
-watch(visibleImagePaths,paths=>ensureImages(paths),{immediate:true});
 function unread(scene){const read=reads.value.find(read=>read.scope==='scene:'+scene.id);return messages.value.some(message=>message.scene_id===scene.id&&message.owner_id!==props.me.id&&!message.deleted_at&&(!read||message.created_at>read.updated_at));}
 function navigate(key){cancelEditor();tab.value=key;page.value=1;listOpen.value=false;router.push('/roleplay');}
 function cancelEditor(){writing.value=false;reply.value=null;editing.value=null;}
@@ -233,12 +236,24 @@ async function markRead(){const last=allCurrentMessages.value.at(-1);if(last)awa
 function exportUrl(format){return '/api/roleplay/export?'+(currentScene.value?'scene='+currentScene.value.id:'thread='+currentThread.value.id)+'&format='+format+(hideOoc.value?'&ooc=hide':'');}
 async function showParent(message){if(hideOoc.value&&!message.character_id){hideOoc.value=false;await nextTick();}const index=visibleMessages.value.findIndex(row=>row.id===message.id);if(index>=0)page.value=Math.floor(index/50)+1;await nextTick();document.getElementById('rp-message-'+message.id)?.scrollIntoView({block:'center'});}
 watch(()=>route.path,async()=>{page.value=1;writing.value=false;reply.value=null;editing.value=pendingEdit;pendingEdit=null;notice.value='';listOpen.value=false;await nextTick();measureViewport();if(transcriptElement.value)transcriptElement.value.scrollTop=0;});
+let locatedMessage='';
+watch(()=>[route.fullPath,allCurrentMessages.value],async()=>{
+ const target=route.query.message,key=route.fullPath;
+ if(typeof target!=='string'){locatedMessage='';return;}
+ if(locatedMessage===key)return;
+ const message=allCurrentMessages.value.find(row=>row.id===target&&!row.deleted_at);
+ if(!message)return;
+ locatedMessage=key;if(hideOoc.value&&!message.character_id)hideOoc.value=false;
+ await nextTick();const index=visibleMessages.value.findIndex(row=>row.id===target);
+ if(index>=0)page.value=Math.floor(index/50)+1;
+ await nextTick();document.getElementById('rp-message-'+target)?.scrollIntoView?.({block:'center'});
+},{immediate:true});
 watch(tab,async()=>{await nextTick();measureViewport();});
 watch([query,filterCharacter,filterFaction,fromDate,toDate,sort,hideOoc],()=>{page.value=1;});
 watch(()=>props.version,async()=>{const before=new Set(messages.value.map(message=>message.id));await sync();const count=messages.value.filter(message=>!before.has(message.id)&&message.owner_id!==props.me.id).length;if(count)notice.value='새 메시지 '+count+'개가 도착했습니다. 읽던 위치는 그대로 유지됩니다.';});
 watch([messagePages,rootPages],()=>{page.value=Math.min(page.value,detail.value?messagePages.value:rootPages.value);});
-let fallback,mounted=true;
+let mounted=true;
 function measureViewport(){if(!pageElement.value)return;const viewport=window.visualViewport;viewportHeight.value=Math.max(120,(viewport?.height||window.innerHeight)+(viewport?.offsetTop||0)-pageElement.value.getBoundingClientRect().top-12);}
-onMounted(async()=>{measureViewport();window.addEventListener('resize',measureViewport);window.visualViewport?.addEventListener('resize',measureViewport);await sync();if(!mounted)return;try{preference.value=(await request('/roleplay/preferences')).mode;}catch{}if(!mounted)return;fallback=setInterval(()=>{if(document.visibilityState!=='hidden'&&props.liveStatus!=='live')sync();},15000);});
-onBeforeUnmount(()=>{mounted=false;clearInterval(fallback);window.removeEventListener('resize',measureViewport);window.visualViewport?.removeEventListener('resize',measureViewport);});
+onMounted(async()=>{measureViewport();window.addEventListener('resize',measureViewport);window.visualViewport?.addEventListener('resize',measureViewport);await sync();if(!mounted)return;try{preference.value=(await request('/roleplay/preferences')).mode;}catch{}if(!mounted)return;});
+onBeforeUnmount(()=>{mounted=false;window.removeEventListener('resize',measureViewport);window.visualViewport?.removeEventListener('resize',measureViewport);});
 </script>

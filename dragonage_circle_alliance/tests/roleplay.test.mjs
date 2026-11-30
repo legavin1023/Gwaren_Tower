@@ -41,11 +41,12 @@ test('roleplay workspace toggles panels, keeps the composer separate, restores d
  try{
   const clientSource=(await readFile(new URL('../src/roleplay-client.mjs',import.meta.url),'utf8')).replace(/import \{request, imageBlob\} from ['"]\.\/api['"];?/g,'const {request,imageBlob}=globalThis.__roleplayTestApi;').replace(/from ['"]\.\/image\.mjs['"]/g,"from '../../src/image.mjs'");
   const clientFile=new URL('rp-client-'+process.pid+'.mjs',folder);await writeFile(clientFile,clientSource);generated.push(clientFile);
-  const sources=['Portrait','MentionText','RoleplayText','RoleplayEditor','RoleplayMessage','RoleplayView'];
+  const sources=['GuardedImage','ImageWarningFields','BookmarkButton','Portrait','MentionText','RoleplayText','RoleplayEditor','RoleplayMessage','RoleplayView'];
   for(const source of sources){
    const {descriptor}=parse(await readFile(new URL('../src/'+source+'.vue',import.meta.url),'utf8'));
    let code=compileScript(descriptor,{id:source,inlineTemplate:true}).content.replaceAll("'./affiliation.mjs'","'../../src/affiliation.mjs'");
    code=code.replace(/import \{request,imageBlob\} from ['"]\.\/api['"];?/g,'const {request,imageBlob}=globalThis.__roleplayTestApi;');
+   code=code.replace(/import \{imageBlob\} from ['"]\.\/api['"];?/g,'const {imageBlob}=globalThis.__roleplayTestApi;');
    code=code.replace(/import \{request\} from ['"]\.\/api['"];?/g,'const {request}=globalThis.__roleplayTestApi;');
    code=code.replace(/from ['"]\.\/roleplay-client\.mjs['"]/g,"from './rp-client-"+process.pid+".mjs'");
    code=code.replace(/from ['"]\.\/([^'"]+\.mjs)['"]/g,(all,name)=>name.startsWith('rp-client-')?all:"from '../../src/"+name+"'");
@@ -144,6 +145,13 @@ test('roleplay workspace toggles panels, keeps the composer separate, restores d
   assert.equal(host.querySelector('.rp-composer-dock'),null);
   assert.equal(requests.at(-1).value.parent_id,'child');
   [...host.querySelectorAll('.rp-log button')].find(button=>button.textContent.trim()==='수정').click();await nextTick();await nextTick();assert.ok(host.querySelector('.rp-composer-dock'));assert.equal(host.querySelector('.rp-composer-dock textarea').value,'답변');
+  app.unmount();app=null;
+  // A saved reply opens its actual page even when it is beyond the first 50 comments.
+  viewResponse={cursor:9,scenes:[],messages:[root,...Array.from({length:60},(_,i)=>({...root,id:'jump-'+String(i).padStart(2,'0'),parent_id:'root',body:'Comment '+i,created_at:'2026-11-18T01:00:00Z'}))],reads:[],newly_visible:[],has_more:false};
+  await router.push('/roleplay/thread/root?message=jump-59');
+  app=createApp({render:()=>h(View,{me:{id:'one',role:'member'},characters,members:[],liveStatus:'live'})});app.use(router);app.mount(host);
+  await new Promise(resolve=>setImmediate(resolve));await nextTick();await nextTick();
+  assert.ok(host.querySelector('#rp-message-jump-59'));assert.equal(host.querySelector('#rp-message-jump-00'),null);
   app.unmount();app=null;
   // Direct archive controls persist only the status/revision and respect ownership.
   const scene={id:'archive-scene',owner_id:'one',title:'Archive scene',description:'',location:'',status:'active',participant_ids:['a'],member_ids:[],admin_ids:[],visibility:'members',join_policy:'open',image_path:null,created_at:'2026-11-17T01:00:00Z',updated_at:'2026-11-17T01:00:00Z',revision:3};

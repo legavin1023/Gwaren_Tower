@@ -10,7 +10,7 @@ class D1 {
  async batch(stmts){this.db.exec('BEGIN');try{const out=stmts.map(s=>s.execute());this.db.exec('COMMIT');return out;}catch(e){this.db.exec('ROLLBACK');throw e;}}
 }
 class R2 {constructor(){this.objects=new Map();}async put(k,b,o){this.objects.set(k,{bytes:new Uint8Array(b),...o});}async get(k){const obj=this.objects.get(k);return obj?{size:obj.bytes.length,body:new Blob([obj.bytes]).stream(),httpMetadata:obj.httpMetadata,arrayBuffer:async()=>obj.bytes.buffer}:null;}async head(k){return this.get(k);}}
-async function fixture(){const env={AUTH_RATE_LIMITER:{async limit(){return {success:true};}},WRITE_RATE_LIMITER:{async limit(){return {success:true};}},UPLOAD_RATE_LIMITER:{async limit(){return {success:true};}},SITE_ORIGIN:'https://circle.test',BOOTSTRAP_ADMIN_EMAIL:'root@example.test',BACKUP_TOKEN:'backup-test',RESTORE_TOKEN:'restore-test',DB:new D1((await readFile(new URL('../migrations/0001_circle.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0002_representative_character.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0003_notifications.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0004_character_questions.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0005_roleplay.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0006_shared_chat.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0007_roleplay_placeholder.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0008_signed_affection.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0009_affection_history.sql',import.meta.url),'utf8'))),MEDIA:new R2()};for(const [id,role]of [['one','member'],['two','member'],['root','admin']]){await env.DB.prepare('INSERT INTO members(id,email,nickname,role,active,created_at,updated_at) VALUES(?,?,?,?,1,?,?)').bind(id,id+'@example.test',id,role,new Date().toISOString(),new Date().toISOString()).run();await env.DB.prepare('INSERT INTO sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').bind(digest(id),id,Date.now()+86400000).run();}return env;}
+async function fixture(){const env={AUTH_RATE_LIMITER:{async limit(){return {success:true};}},WRITE_RATE_LIMITER:{async limit(){return {success:true};}},UPLOAD_RATE_LIMITER:{async limit(){return {success:true};}},SITE_ORIGIN:'https://circle.test',BOOTSTRAP_ADMIN_EMAIL:'root@example.test',BACKUP_TOKEN:'backup-test',RESTORE_TOKEN:'restore-test',DB:new D1((await readFile(new URL('../migrations/0001_circle.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0002_representative_character.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0003_notifications.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0004_character_questions.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0005_roleplay.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0006_shared_chat.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0007_roleplay_placeholder.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0008_signed_affection.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0009_affection_history.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0010_activity_bookmarks_image_warnings.sql',import.meta.url),'utf8'))),MEDIA:new R2()};for(const [id,role]of [['one','member'],['two','member'],['root','admin']]){await env.DB.prepare('INSERT INTO members(id,email,nickname,role,active,created_at,updated_at) VALUES(?,?,?,?,1,?,?)').bind(id,id+'@example.test',id,role,new Date().toISOString(),new Date().toISOString()).run();await env.DB.prepare('INSERT INTO sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').bind(digest(id),id,Date.now()+86400000).run();}return env;}
 async function call(env,path,user='one',method='GET',body,headers={}){const request=new Request(env.SITE_ORIGIN+'/api'+path,{method,headers:{Origin:env.SITE_ORIGIN,...(user?{Cookie:'circle_session='+user}:{}),'Content-Type':'application/json',...headers},...(body!==undefined?{body:typeof body==='string'||body instanceof Uint8Array?body:JSON.stringify(body)}:{})});const response=await worker.fetch(request,env);let data;if(response.headers.get('Content-Type')?.includes('json'))data=await response.json();return {status:response.status,data,response};}
 test('real SQLite: invite gate, ownership, directional affection, approval, comments, media, soft delete, revision restore',async()=>{
  const env=await fixture();try{
@@ -708,5 +708,172 @@ test('affection change history is scoped, owner-removable, paginated and include
  env.DB.db.exec('DELETE FROM affection_history_hidden');
  assert.equal((await call(env,'/backup/restore','root','POST',snapshot,{Authorization:'Bearer restore-test'})).status,200);
  assert.equal(env.DB.db.prepare('SELECT COUNT(*) AS n FROM affection_history_hidden').get().n,1);
+ }finally{env.DB.db.close();}
+});
+
+test('bookmarks are durable, idempotent and always scoped to the authenticated member',async()=>{
+ const env=await fixture();try{
+ const post=(await call(env,'/posts','one','POST',{category:'story',title:'Saved story',body:'content'})).data;
+ const path='/bookmarks/post/'+post.id;
+ assert.equal((await call(env,path,null,'PUT')).status,401);
+ assert.equal((await call(env,path,'one','PUT',{member_id:'two'})).status,200);
+ assert.equal((await call(env,path,'one','PUT')).status,200);
+ assert.equal((await call(env,'/bookmarks','one')).data.items.length,1);
+ assert.equal((await call(env,'/bookmarks?member_id=one','two')).data.items.length,0);
+ assert.equal((await call(env,path,'two')).data.saved,false);
+ await call(env,path,'two','DELETE');assert.equal((await call(env,path,'one')).data.saved,true);
+ await call(env,path,'two','PUT');
+ const mine=(await call(env,'/bookmarks','one')).data.items[0];assert.equal(mine.title,'Saved story');assert.ok(mine.created_at);assert.equal(mine.url,'/board/story/'+post.id);
+ assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM bookmarks').first()).n,2);
+ await call(env,'/posts/'+post.id,'one','DELETE');
+ const gone=(await call(env,'/bookmarks','one')).data.items[0];assert.equal(gone.unavailable,true);assert.equal(gone.url,undefined);assert.ok(!JSON.stringify(gone).includes('Saved story'));assert.ok(!JSON.stringify(gone).includes('content'));
+ assert.equal((await call(env,path,'one','PUT')).status,404);
+ assert.equal((await call(env,path,'one','DELETE')).status,200);assert.equal((await call(env,'/bookmarks','one')).data.items.length,0);
+ assert.equal((await call(env,'/bookmarks','two')).data.items.length,1);
+ assert.equal((await call(env,'/bookmarks/post/missing','one','PUT')).status,404);
+ assert.equal((await call(env,'/bookmarks/member/one','one','PUT')).status,404);
+ assert.equal((await call(env,'/bookmarks?before=garbage')).status,400);
+ }finally{env.DB.db.close();}
+});
+
+test('private scene bookmarks never grant access and redact content after revocation, including admin member mode',async()=>{
+ const env=await fixture();try{
+ const character=(await call(env,'/characters','two','POST',{name:'Invited character',faction:'mage'})).data;
+ let scene=(await call(env,'/roleplay/scenes','one','POST',{title:'Hidden scene title',description:'Hidden description',visibility:'participants',join_policy:'invite',participant_ids:[character.id],admin_ids:['root']})).data;
+ const message=(await call(env,'/roleplay/messages','one','POST',{request_id:crypto.randomUUID(),scene_id:scene.id,body:'Hidden message body'})).data;
+ for(const type of ['scene','message'])assert.equal((await call(env,'/bookmarks/'+type+'/'+(type==='scene'?scene.id:message.id),'two','PUT')).status,200);
+ assert.equal((await call(env,'/bookmarks/scene/'+scene.id,'root','PUT',undefined,{'X-Circle-Mode':'member'})).status,404);
+ assert.equal((await call(env,'/bookmarks/scene/'+scene.id,'root','PUT',undefined,{'X-Circle-Mode':'admin'})).status,200);
+ scene=(await call(env,'/roleplay/scenes','one','POST',{...scene,participant_ids:[],admin_ids:[]})).data;
+ const result=(await call(env,'/bookmarks','two')).data;
+ assert.equal(result.items.length,2);assert.ok(result.items.every(item=>item.unavailable&&!item.url));assert.ok(!JSON.stringify(result).includes('Hidden'));
+ assert.equal((await call(env,'/roleplay/scenes/'+scene.id+'/history','two')).status,404);
+ assert.equal((await call(env,'/bookmarks/message/'+message.id,'two','PUT')).status,404);
+ for(const item of result.items)assert.equal((await call(env,'/bookmarks/'+item.target_type+'/'+item.target_id,'two','DELETE')).status,200);
+ assert.equal((await call(env,'/bookmarks','two')).data.items.length,0);
+ }finally{env.DB.db.close();}
+});
+
+test('activity deduplicates author tags, uses creation and join dates, hides deleted and private records, and filters pages',async()=>{
+ const env=await fixture();try{
+ const a=(await call(env,'/characters','one','POST',{name:'Activity A',faction:'mage'})).data;
+ const b=(await call(env,'/characters','two','POST',{name:'Activity B',faction:'templar'})).data;
+ const post=(await call(env,'/posts','one','POST',{category:'art',title:'One activity',character_id:a.id,character_ids:[a.id,b.id,a.id]})).data;
+ await call(env,'/posts','one','POST',{...post,title:'Updated title'});
+ let scene=(await call(env,'/roleplay/scenes','one','POST',{title:'Private activity',visibility:'participants',join_policy:'invite',participant_ids:[a.id]})).data;
+ const message=(await call(env,'/roleplay/messages','one','POST',{request_id:crypto.randomUUID(),scene_id:scene.id,character_id:a.id,body:'Secret line'})).data;
+ const api='/characters/'+a.id+'/activity';
+ let data=(await call(env,api)).data;
+ assert.equal(data.items.filter(item=>item.id==='post:'+post.id).length,1);assert.equal(data.items.find(item=>item.id==='post:'+post.id).created_at,post.created_at);
+ const joined=data.items.find(item=>item.id==='scene:'+scene.id).created_at;
+ scene=(await call(env,'/roleplay/scenes','one','POST',{...scene,title:'Revised private title'})).data;
+ data=(await call(env,api)).data;assert.equal(data.items.find(item=>item.id==='scene:'+scene.id).created_at,joined);
+ assert.ok(data.items.some(item=>item.url.includes('message='+message.id)));
+ const outsider=(await call(env,api,'two')).data;assert.equal(outsider.items.length,1);assert.ok(!JSON.stringify(outsider).includes('Private'));assert.ok(!JSON.stringify(outsider).includes('Secret'));
+ assert.equal((await call(env,api+'?type=art')).data.items.length,1);assert.equal((await call(env,api+'?type=story')).data.items.length,0);
+ await call(env,'/posts/'+post.id,'one','DELETE');assert.equal((await call(env,api+'?type=art')).data.items.length,0);
+ await call(env,'/roleplay/messages/'+message.id,'one','DELETE',undefined,{'X-Revision':String(message.revision)});assert.equal((await call(env,api+'?type=message')).data.items.length,0);
+ const stamp='2026-01-01T00:00:00.000Z';
+ for(let i=0;i<35;i++)await env.DB.prepare("INSERT INTO posts(id,owner_id,character_id,category,title,created_at,updated_at) VALUES(?,'one',?,'story',?,?,?)").bind('page-'+String(i).padStart(2,'0'),a.id,'Page '+i,stamp,stamp).run();
+ const first=(await call(env,api+'?type=story')).data;assert.equal(first.items.length,30);assert.ok(first.next);
+ const second=(await call(env,api+'?type=story&before='+encodeURIComponent(first.next))).data;assert.equal(second.items.length,5);assert.equal(second.next,null);assert.equal(new Set([...first.items,...second.items].map(item=>item.id)).size,35);
+ assert.equal((await call(env,api+'?type=bad')).status,400);assert.equal((await call(env,'/characters/missing/activity')).status,404);
+ }finally{env.DB.db.close();}
+});
+
+test('relationship activity distinguishes accepted proposals and approved changes, ignoring pending and timestamp-only edits',async()=>{
+ const env=await fixture();try{
+ const a=(await call(env,'/characters','one','POST',{name:'Relation A',faction:'mage'})).data,b=(await call(env,'/characters','two','POST',{name:'Relation B',faction:'mage'})).data;
+ const api='/characters/'+a.id+'/activity?type=relationship';
+ let relation=(await call(env,'/relationships','one','POST',{source_id:a.id,target_id:b.id,name:'Initial',kind:'friend'})).data;
+ assert.equal((await call(env,api)).data.items.length,0);
+ relation=(await call(env,'/relationships','two','POST',{...relation,status:'approved'})).data;
+ let records=(await call(env,api)).data.items;assert.equal(records.length,1);assert.equal(records[0].label,'관계 제안 수락');
+ relation=(await call(env,'/relationships','two','POST',{...relation})).data;
+ assert.equal((await call(env,api)).data.items.length,1);
+ relation=(await call(env,'/relationships','one','POST',{...relation,name:'Changed'})).data;
+ assert.equal(relation.status,'pending');assert.equal((await call(env,api)).data.items.length,0);
+ relation=(await call(env,'/relationships','two','POST',{...relation,status:'approved'})).data;
+ records=(await call(env,api)).data.items;assert.equal(records.length,2);assert.ok(records.some(item=>item.label==='관계 변경 수락'&&item.title==='Changed'));
+ // Equal timestamps still use record revisions when interpreting history.
+ await env.DB.prepare("UPDATE history SET created_at='2026-01-01T00:00:00.000Z' WHERE table_name='relationships'").run();
+ assert.equal((await call(env,api)).data.items.length,2);
+ await call(env,'/relationships/'+relation.id,'one','DELETE');assert.equal((await call(env,api)).data.items.length,0);
+ const c=(await call(env,'/characters','one','POST',{name:'Relation C',faction:'mage'})).data;
+ await call(env,'/relationships','one','POST',{source_id:a.id,target_id:c.id,name:'Same owner',kind:'friend'});
+ assert.equal((await call(env,api)).data.items[0].label,'관계 등록');
+ }finally{env.DB.db.close();}
+});
+
+test('image notices validate on the server, remain attachment-specific and survive edits, retries and backup restore',async()=>{
+ const env=await fixture();try{
+ const bytes=new TextEncoder().encode('RIFF0000WEBPVP8 test');
+ const upload=(await call(env,'/upload','one','POST',bytes,{'Content-Type':'image/webp'})).data;
+ const post=(await call(env,'/posts','one','POST',{category:'story',title:'Warning story'})).data;
+ let media=(await call(env,'/media','one','POST',{post_id:post.id,path:upload.path,warning:'spoiler',warning_text:'Plot ending'})).data;
+ assert.equal(media.warning,'spoiler');
+ assert.equal((await call(env,'/media','one','POST',{...media,warning:'unknown'})).status,400);
+ assert.equal((await call(env,'/media','one','POST',{...media,warning_text:'x'.repeat(161)})).status,400);
+ assert.equal((await call(env,'/media','two','POST',{...media,warning:'normal'})).status,403);
+ media=(await call(env,'/media','one','POST',{id:media.id,revision:media.revision,caption:'Changed caption'})).data;assert.equal(media.warning,'spoiler');assert.equal(media.warning_text,'Plot ending');
+ const path=(await call(env,'/roleplay/upload','one','POST',bytes,{'Content-Type':'image/webp'})).data.path;
+ const send=body=>call(env,'/roleplay/messages','one','POST',{request_id:crypto.randomUUID(),body:'Attached',attachments:[path],...body});
+ const first=(await send({attachment_warnings:{[path]:{warning:'sensitive',warning_text:'Blood'}}})).data;
+ const second=(await send({})).data;assert.equal(second.attachment_warnings[path].warning,'normal');assert.equal(first.attachment_warnings[path].warning,'sensitive');
+ const changed=(await call(env,'/roleplay/messages','one','POST',{id:first.id,revision:first.revision,body:'Edited'})).data;assert.equal(changed.attachment_warnings[path].warning_text,'Blood');
+ assert.equal((await send({attachment_warnings:{[path]:{warning:'bad'}}})).status,400);
+ assert.equal((await send({attachment_warnings:{'other/path':{warning:'spoiler'}}})).status,400);
+ assert.equal((await send({attachment_warnings:{[path]:'spoiler'}})).status,400);
+ assert.equal((await send({attachment_warnings:[]})).status,400);
+ let scene=(await call(env,'/roleplay/scenes','one','POST',{title:'Warning scene',image_warning:'spoiler',image_warning_text:'Ending'})).data;
+ assert.equal((await call(env,'/roleplay/scenes','one','POST',{...scene,image_warning:'bad'})).status,400);
+ scene=(await call(env,'/roleplay/scenes','one','POST',{id:scene.id,revision:scene.revision,title:'Edited scene'})).data;assert.equal(scene.image_warning,'spoiler');
+ await call(env,'/bookmarks/post/'+post.id,'one','PUT');await call(env,'/bookmarks/message/'+first.id,'one','PUT');
+ const snapshot=(await call(env,'/backup/snapshot',null,'GET',undefined,{Authorization:'Bearer backup-test'})).data;
+ assert.equal(snapshot.tables.bookmarks.length,2);assert.equal(snapshot.tables.media[0].warning,'spoiler');assert.equal(JSON.parse(snapshot.tables.rp_messages.find(m=>m.id===first.id).attachment_warnings)[path].warning,'sensitive');
+ const restored=await fixture();try{
+  for(const entry of env.MEDIA.objects)restored.MEDIA.objects.set(...entry);
+  const result=await call(restored,'/backup/restore',null,'POST',snapshot,{Authorization:'Bearer restore-test'});assert.equal(result.status,200);
+  assert.equal((await restored.DB.prepare('SELECT COUNT(*) n FROM bookmarks WHERE member_id=?').bind('one').first()).n,2);
+  assert.equal((await restored.DB.prepare('SELECT warning FROM media WHERE id=?').bind(media.id).first()).warning,'spoiler');
+ }finally{restored.DB.db.close();}
+ await call(env,'/roleplay/messages/'+changed.id,'one','DELETE',undefined,{'X-Revision':String(changed.revision)});
+ const deleted=(await call(env,'/roleplay/sync')).data.messages.find(m=>m.id===changed.id);assert.deepEqual(deleted.attachments,[]);assert.deepEqual(deleted.attachment_warnings,{});
+ }finally{env.DB.db.close();}
+});
+
+test('pre-notice snapshots restore without losing old rows and normalize omitted settings to normal',async()=>{
+ const env=await fixture();try{
+ const bytes=new TextEncoder().encode('RIFF0000WEBPVP8 test');
+ const path=(await call(env,'/upload','one','POST',bytes,{'Content-Type':'image/webp'})).data.path;
+ await call(env,'/media','one','POST',{path,warning:'spoiler',warning_text:'Old setting'});
+ await call(env,'/roleplay/scenes','one','POST',{title:'Legacy',image_warning:'sensitive'});
+ await call(env,'/roleplay/messages','one','POST',{request_id:crypto.randomUUID(),body:'Legacy message'});
+ const snapshot=(await call(env,'/backup/snapshot',null,'GET',undefined,{Authorization:'Bearer backup-test'})).data;
+ delete snapshot.tables.bookmarks;
+ for(const row of snapshot.tables.media){delete row.warning;delete row.warning_text;}
+ for(const row of snapshot.tables.rp_scenes){delete row.image_warning;delete row.image_warning_text;}
+ for(const row of snapshot.tables.rp_messages)delete row.attachment_warnings;
+ assert.equal((await call(env,'/backup/restore',null,'POST',snapshot,{Authorization:'Bearer restore-test'})).status,200);
+ assert.equal((await env.DB.prepare('SELECT warning FROM media').first()).warning,'normal');
+ assert.equal((await env.DB.prepare('SELECT image_warning FROM rp_scenes').first()).image_warning,'normal');
+ assert.equal((await env.DB.prepare('SELECT attachment_warnings FROM rp_messages').first()).attachment_warnings,'{}');
+ }finally{env.DB.db.close();}
+});
+
+test('bookmark pagination is stable across equal dates, unavailable targets and filters without one query per saved entry',async()=>{
+ const env=await fixture();try{
+ for(let i=0;i<67;i++){
+  const key='saved-'+String(i).padStart(3,'0'),type=i%2?'art':'story';
+  await env.DB.prepare('INSERT INTO posts(id,owner_id,category,title,created_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?)').bind(key,'one',type,'Title '+i,'2026-01-01','2026-01-01',i%3===0?'2026-02-01':null).run();
+  await env.DB.prepare('INSERT INTO bookmarks(id,member_id,target_type,target_id,created_at) VALUES(?,?,?,?,?)').bind(key,'one','post',key,'2026-03-01').run();
+ }
+ let queryCount=0;const original=env.DB.prepare.bind(env.DB);env.DB.prepare=sql=>{queryCount++;return original(sql);};
+ let path='/bookmarks',items=[],pages=0;
+ do{const response=await call(env,path);assert.equal(response.status,200);items.push(...response.data.items);pages++;path=response.data.next?'/bookmarks?before='+encodeURIComponent(response.data.next):null;}while(path);
+ assert.equal(pages,3);assert.equal(items.length,67);assert.equal(new Set(items.map(item=>item.id)).size,67);assert.ok(queryCount<30);assert.equal(items.filter(item=>item.unavailable).length,23);
+ const filtered=(await call(env,'/bookmarks?type=art')).data;assert.equal(filtered.items.length,30);assert.ok(filtered.items.every(item=>item.type==='art'||item.unavailable));assert.ok(filtered.next);
+ const second=(await call(env,'/bookmarks?type=art&before='+encodeURIComponent(filtered.next))).data;assert.equal(second.items.length,3);
+ assert.equal((await call(env,'/bookmarks?type=message')).data.items.length,0);
  }finally{env.DB.db.close();}
 });

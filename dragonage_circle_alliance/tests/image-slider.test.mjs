@@ -1,3 +1,4 @@
+import {compileComponent} from './component-helper.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdir,unlink} from 'node:fs/promises';
@@ -13,7 +14,8 @@ test('image slider thumbnails, arrows, keyboard, permissions, refresh and deleti
  const source=await readFile(new URL('../src/ImageSlider.vue',import.meta.url),'utf8');
  const {descriptor}=parse(source);const compiled=compileScript(descriptor,{id:'slider-test',inlineTemplate:true}).content;
  const folder=new URL('../.wrangler/component-tests/',import.meta.url);await mkdir(folder,{recursive:true});
- const file=new URL('slider-'+process.pid+'.mjs',folder);await writeFile(file,compiled);
+ const dependencyFiles=[];const guarded=await compileComponent('GuardedImage','slider-child',dependencyFiles);
+ const file=new URL('slider-'+process.pid+'.mjs',folder);await writeFile(file,compiled.replace('./GuardedImage.vue',guarded.href));
  let app;
  try{
   const Slider=(await import(pathToFileURL(fileURLToPath(file)).href)).default;
@@ -34,7 +36,7 @@ test('image slider thumbnails, arrows, keyboard, permissions, refresh and deleti
   images.value=[images.value[0]];await nextTick();assert.equal(host.querySelector('.image-slider-thumbs'),null);assert.equal(host.querySelector('.image-slider-arrow'),null);
   images.value=[];await nextTick();assert.equal(host.querySelector('.image-slider'),null);
  }finally{
-  app?.unmount();await unlink(file);await window.happyDOM.abort();window.close();
+  app?.unmount();await unlink(file);for(const f of dependencyFiles)await unlink(f);await window.happyDOM.abort();window.close();
   for(const [name,value]of previous)if(value===undefined)delete globalThis[name];else globalThis[name]=value;
  }
 });

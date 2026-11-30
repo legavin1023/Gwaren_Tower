@@ -1,3 +1,4 @@
+import {imageWarning,attachmentWarnings} from './image-warnings.mjs';
 import {affiliationType,affiliationLabel} from '../src/affiliation.mjs';
 import { fail, isAdmin, validateImage } from './policy.mjs';
 import { publishRealtime, requestClient } from './realtime.mjs';
@@ -15,7 +16,7 @@ const text = (value,max,required=false) => {
  if(typeof value!=='string'||value.length>max||(required&&!value.trim()))fail('입력 내용과 길이를 확인하세요.');
  return value;
 };
-const decode = (table,row) => row ? {...row,...Object.fromEntries((table==='rp_scenes'?['participant_ids','member_ids','admin_ids']:['attachments']).map(key=>[key,JSON.parse(row[key]||'[]')]))} : null;
+const decode = (table,row) => row ? {...row,...(table==='rp_messages'?{attachment_warnings:JSON.parse(row.attachment_warnings||'{}')}:{}),...Object.fromEntries((table==='rp_scenes'?['participant_ids','member_ids','admin_ids']:['attachments']).map(key=>[key,JSON.parse(row[key]||'[]')]))} : null;
 const get = async (env,table,id) => decode(table,await env.DB.prepare('SELECT * FROM '+table+' WHERE id=?').bind(id).first());
 const characterRows = async env => (await env.DB.prepare('SELECT id,owner_id,name,faction,extra,deleted_at FROM characters').all()).results;
 export function canReadScene(me,scene,characters) {
@@ -49,7 +50,7 @@ export async function restoreRoleplayHistory(env,me,history,ctx,client) {
  if(!(await filterRoleplayHistory(env,me,[history])).length)fail('장면 접근 권한이 없습니다.',403);
  const before=JSON.parse(history.before_json),old=await get(env,history.table_name,history.record_id);
  if(!old||before.id!==old.id)fail('복구할 역극 기록을 찾을 수 없습니다.',404);
- const row={...before,...(history.table_name==='rp_messages'?{placeholder_removed_at:before.placeholder_removed_at??null}:{}),revision:old.revision+1,updated_at:stamp()};
+ const row={...before,...(history.table_name==='rp_messages'?{placeholder_removed_at:before.placeholder_removed_at??null,attachment_warnings:attachmentWarnings(before.attachment_warnings||{},before.attachments||[])}:{image_warning:before.image_warning??'normal',image_warning_text:before.image_warning_text??''}),revision:old.revision+1,updated_at:stamp()};
  return commit(env,me,history.table_name,row,old,[],ctx,client);
 }
 async function checkAssets(env,me,paths,sceneId) {
@@ -60,7 +61,7 @@ async function checkAssets(env,me,paths,sceneId) {
  }
 }
 async function commit(env,me,table,row,old,events,ctx,client) {
- const encoded=Object.fromEntries(Object.entries(row).map(([key,value])=>[key,Array.isArray(value)?JSON.stringify(value):value]));
+ const encoded=Object.fromEntries(Object.entries(row).map(([key,value])=>[key,value&&typeof value==='object'?JSON.stringify(value):value]));
  const keys=Object.keys(encoded),columns=keys.filter(key=>key!=='id');
  const historyId=uuid();
  const statement=old ? env.DB.prepare(`UPDATE ${table} SET ${columns.map(key=>key+'=?').join(',')} WHERE id=? AND revision=?`).bind(...columns.map(key=>encoded[key]),row.id,old.revision) :
@@ -135,14 +136,14 @@ export async function roleplayRoute(req,env,me,ctx) {
   const reads=(await env.DB.prepare('SELECT scope,message_id,updated_at FROM rp_reads WHERE member_id=?').bind(me.id).all()).results.filter(read=>!read.scope.startsWith('scene:')||visible.has(read.scope.slice(6)));
   return json({cursor:upper,has_more:upper<latest,reset,scenes,newly_visible:newlyVisible,reads,messages:rows.filter(row=>!row.scene_id||visible.has(row.scene_id)).map(row=>{
    const message=decode('rp_messages',row);
-   return message.deleted_at?{...message,body:'',attachments:[]}:message;
+   return message.deleted_at?{...message,body:'',attachments:[],attachment_warnings:{}}:message;
   })});
  }
  if(partsForHistory(path)&&req.method==='GET') {
   const sceneId=path.split('/')[2];await accessibleScene(env,me,sceneId,characters);
   const after=url.searchParams.get('after')||'';
   const rows=(await env.DB.prepare('SELECT * FROM rp_messages WHERE scene_id=? AND id>? ORDER BY id LIMIT 100').bind(sceneId,after).all()).results;
-  return json({messages:rows.map(row=>{const message=decode('rp_messages',row);return message.deleted_at?{...message,body:'',attachments:[]}:message;}),next:rows.length===100?rows.at(-1).id:null});
+  return json({messages:rows.map(row=>{const message=decode('rp_messages',row);return message.deleted_at?{...message,body:'',attachments:[],attachment_warnings:{}}:message;}),next:rows.length===100?rows.at(-1).id:null});
  }
  if(path==='/upload'&&req.method==='POST') {
   const sceneId=url.searchParams.get('scene')||null;
@@ -179,7 +180,8 @@ export async function roleplayRoute(req,env,me,ctx) {
    row.participant_ids=[...new Set([...row.participant_ids,...list(input.participant_ids,'참여 캐릭터')])];
   } else {
    if(old&&old.owner_id!==me.id&&!isAdmin(me))fail('장면 생성자만 설정을 수정할 수 있습니다.',403);
-   for(const key of ['title','description','location','visibility','join_policy','status','participant_ids','admin_ids','image_path'])if(input[key]!==undefined)row[key]=input[key];
+   for(const key of ['title','description','location','visibility','join_policy','status','participant_ids','admin_ids','image_path','image_warning','image_warning_text'])if(input[key]!==undefined)row[key]=input[key];
+   const warning=imageWarning(row.image_warning,row.image_warning_text);row.image_warning=warning.warning;row.image_warning_text=warning.warning_text;
    text(row.title,200,true);text(row.description,20000);text(row.location,200);
    if(!['members','participants'].includes(row.visibility)||!['open','invite'].includes(row.join_policy)||!['active','paused','ended','archived'].includes(row.status))fail('장면 설정을 확인하세요.');
    row.participant_ids=list(row.participant_ids,'참여 캐릭터');row.admin_ids=list(row.admin_ids,'허가 운영자');
@@ -209,7 +211,7 @@ export async function roleplayRoute(req,env,me,ctx) {
   if(!input.id) {
    if(typeof input.request_id!=='string'||!/^[-\w]{1,100}$/.test(input.request_id))fail('전송 식별자가 필요합니다.');
    const duplicate=decode('rp_messages',await env.DB.prepare('SELECT * FROM rp_messages WHERE owner_id=? AND request_id=?').bind(me.id,input.request_id).first());
-   if(duplicate){if(duplicate.scene_id)await accessibleScene(env,me,duplicate.scene_id,characters);return json(duplicate.deleted_at?{...duplicate,body:'',attachments:[]}:duplicate);}
+   if(duplicate){if(duplicate.scene_id)await accessibleScene(env,me,duplicate.scene_id,characters);return json(duplicate.deleted_at?{...duplicate,body:'',attachments:[],attachment_warnings:{}}:duplicate);}
   }
   const old=input.id?await get(env,'rp_messages',input.id):null;
   if(input.id&&!old)fail('메시지를 찾을 수 없습니다.',404);
@@ -231,7 +233,7 @@ export async function roleplayRoute(req,env,me,ctx) {
   await checkAssets(env,me,attachments.filter(path=>!old?.attachments.includes(path)),sceneId);
   const body=text(input.body??old?.body??'',20000);if(!body.trim()&&!attachments.length)fail('본문 또는 이미지를 입력하세요.');
   const id=old?.id||uuid(),row={id,owner_id:me.id,character_id:characterId,scene_id:sceneId,parent_id:parentId,thread_id:old?.thread_id||parent?.thread_id||id,
-   author_name:old?.author_name||character?.name||me.nickname,faction:old?.faction||(character?affiliationType({...character,extra:JSON.parse(character.extra||'{}')}):null),body,attachments,request_id:old?.request_id||input.request_id,created_at:old?.created_at||stamp(),updated_at:stamp(),deleted_at:null,revision:(old?.revision||0)+1};
+   author_name:old?.author_name||character?.name||me.nickname,faction:old?.faction||(character?affiliationType({...character,extra:JSON.parse(character.extra||'{}')}):null),body,attachments,attachment_warnings:attachmentWarnings(input.attachment_warnings??Object.fromEntries(Object.entries(old?.attachment_warnings||{}).filter(([path])=>attachments.includes(path))),attachments),request_id:old?.request_id||input.request_id,created_at:old?.created_at||stamp(),updated_at:stamp(),deleted_at:null,revision:(old?.revision||0)+1};
   const recipients=new Map();
   if(!old) {
    if(scene){recipients.set(scene.owner_id,'scene');scene.member_ids.forEach(id=>recipients.set(id,'scene'));scene.participant_ids.forEach(id=>recipients.set(characters.find(c=>c.id===id)?.owner_id,'scene'));}
@@ -241,7 +243,7 @@ export async function roleplayRoute(req,env,me,ctx) {
   }
   const events=await roleplayEvents(env,me,recipients,row,scene,characters);
   try{return json(await commit(env,me,'rp_messages',row,old,events,ctx,client));}
-  catch(error){if(!old){const duplicate=decode('rp_messages',await env.DB.prepare('SELECT * FROM rp_messages WHERE owner_id=? AND request_id=?').bind(me.id,row.request_id).first());if(duplicate)return json(duplicate.deleted_at?{...duplicate,body:'',attachments:[]}:duplicate);}throw error;}
+  catch(error){if(!old){const duplicate=decode('rp_messages',await env.DB.prepare('SELECT * FROM rp_messages WHERE owner_id=? AND request_id=?').bind(me.id,row.request_id).first());if(duplicate)return json(duplicate.deleted_at?{...duplicate,body:'',attachments:[],attachment_warnings:{}}:duplicate);}throw error;}
  }
  if(['messages','scenes'].includes(parts[0])&&parts.length===2&&req.method==='DELETE') {
   const table=parts[0]==='messages'?'rp_messages':'rp_scenes',old=await get(env,table,parts[1]);
