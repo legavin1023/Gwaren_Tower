@@ -27,6 +27,25 @@
           <p v-if="editError" role="alert" class="error">{{ editError }}</p>
           <div class="toolbar"><button class="primary-button" :disabled="pending">{{ pending ? '저장 중…' : '수정 저장' }}</button><button type="button" class="outline-button" :disabled="pending" @click="editing=null">취소</button></div>
         </form>
+        <details class="affection-history" @toggle="toggleHistory(row,$event)">
+          <summary>변경 기록</summary>
+          <p v-if="histories[row.id]?.error" class="error" role="alert">{{ histories[row.id].error }} <button type="button" class="outline-button" :disabled="histories[row.id]?.loading" @click="loadHistory(row.id)">다시 불러오기</button></p>
+          <p v-if="histories[row.id]?.loading" class="muted">기록을 불러오는 중…</p>
+          <ol class="affection-history-list">
+            <li v-for="entry in histories[row.id]?.items||[]" :key="entry.id">
+              <time :datetime="entry.created_at">{{ date(entry.created_at) }}</time>
+              <p><span v-if="entry.previous_value!==null">{{ score(entry.previous_value) }} → </span><strong>{{ score(entry.value) }}</strong><small v-if="entry.previous_value===null"> · 최초 등록</small></p>
+              <p class="affection-history-note">{{ entry.note || '감정 설명 없음' }}</p>
+              <p v-if="entry.previous_note!==null && entry.previous_note!==entry.note" class="muted affection-history-note">이전 설명: {{ entry.previous_note || '없음' }}</p>
+              <template v-if="row.source.owner_id===me.id">
+                <div v-if="histories[row.id]?.confirmId===entry.id" class="toolbar"><span>이 기록만 삭제할까요? 현재 점수는 유지됩니다.</span><button type="button" class="secondary-button" :disabled="histories[row.id]?.loading" @click="removeHistory(row.id,entry.id)">기록 삭제 확인</button><button type="button" class="outline-button" :disabled="histories[row.id]?.loading" @click="histories[row.id].confirmId=null">취소</button></div>
+                <button v-else type="button" class="outline-button affection-history-delete" :disabled="histories[row.id]?.loading" @click="histories[row.id].confirmId=entry.id">기록 삭제</button>
+              </template>
+            </li>
+          </ol>
+          <p v-if="histories[row.id] && !histories[row.id].loading && !histories[row.id].items.length && !histories[row.id].error" class="muted">변경 기록이 없습니다.</p>
+          <button v-if="histories[row.id]?.next" type="button" class="outline-button" :disabled="histories[row.id]?.loading" @click="loadHistory(row.id,true)">이전 기록 더 보기</button>
+        </details>
         <small v-if="row.updated_at" class="affection-updated">{{ date(row.updated_at) }} 수정</small>
       </article>
     </div>
@@ -35,13 +54,28 @@
 </template>
 <script setup>
 import {ref,computed} from 'vue';
+import {request} from './api';
 import Portrait from './Portrait.vue';
 import {characterTheme} from './character-theme.mjs';
 const props=defineProps({characters:{type:Array,default:()=>[]},affection:{type:Array,default:()=>[]},members:{type:Array,default:()=>[]},me:{type:Object,required:true},targetCharacterId:{type:String,default:''},compact:Boolean});
 const emit=defineEmits(['save']);
 const editing=ref(null),pending=ref(false),editError=ref('');
 function beginEdit(row){if(pending.value||row.source.owner_id!==props.me.id)return;editing.value={id:row.id,revision:row.revision,source_id:row.source_id,target_id:row.target_id,value:row.value,note:row.note||''};editError.value='';}
-function submitEdit(){if(pending.value||!editing.value)return;const value={...editing.value};if(!rows.value.some(row=>row.id===value.id&&row.source.owner_id===props.me.id))return;pending.value=true;editError.value='';emit('save',value,(ok,error)=>{pending.value=false;if(ok)editing.value=null;else editError.value=error||'저장하지 못했습니다. 다시 시도해 주세요.';});}
+function submitEdit(){if(pending.value||!editing.value)return;const value={...editing.value};if(!rows.value.some(row=>row.id===value.id&&row.source.owner_id===props.me.id))return;pending.value=true;editError.value='';emit('save',value,(ok,error)=>{pending.value=false;if(ok){editing.value=null;if(histories.value[value.id])loadHistory(value.id);}else editError.value=error||'저장하지 못했습니다. 다시 시도해 주세요.';});}
+const histories=ref({});
+function score(value){return (value>0?'프랜들리 +':value<0?'라이벌리 ':'중립 ')+value;}
+function toggleHistory(row,event){if(event.target.open)loadHistory(row.id);}
+async function loadHistory(id,more=false){
+ const state=histories.value[id]||{items:[],next:null,loading:false,error:'',confirmId:null};histories.value[id]=state;
+ if(state.loading)return;state.loading=true;state.error='';
+ try{const data=await request('/affection/'+encodeURIComponent(id)+'/changes'+(more&&state.next?'?before='+encodeURIComponent(state.next):''));state.items=more?[...state.items,...data.items]:data.items;state.next=data.next;}
+ catch(e){state.error=e.message;}finally{state.loading=false;histories.value[id]={...state};}
+}
+async function removeHistory(id,entryId){
+ const state=histories.value[id];if(!state||state.loading)return;state.loading=true;state.error='';
+ try{await request('/affection/'+encodeURIComponent(id)+'/changes/'+encodeURIComponent(entryId),{method:'DELETE'});state.items=state.items.filter(entry=>entry.id!==entryId);state.confirmId=null;}
+ catch(e){state.error=e.message;}finally{state.loading=false;}
+}
 const scope=ref('all'),sourceId=ref(''),targetId=ref(''),sort=ref('high'),search=ref('');
 const liveCharacters=computed(()=>props.characters.filter(c=>!c.deleted_at));
 const rows=computed(()=>{

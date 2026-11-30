@@ -10,7 +10,7 @@ class D1 {
  async batch(stmts){this.db.exec('BEGIN');try{const out=stmts.map(s=>s.execute());this.db.exec('COMMIT');return out;}catch(e){this.db.exec('ROLLBACK');throw e;}}
 }
 class R2 {constructor(){this.objects=new Map();}async put(k,b,o){this.objects.set(k,{bytes:new Uint8Array(b),...o});}async get(k){const obj=this.objects.get(k);return obj?{size:obj.bytes.length,body:new Blob([obj.bytes]).stream(),httpMetadata:obj.httpMetadata,arrayBuffer:async()=>obj.bytes.buffer}:null;}async head(k){return this.get(k);}}
-async function fixture(){const env={AUTH_RATE_LIMITER:{async limit(){return {success:true};}},WRITE_RATE_LIMITER:{async limit(){return {success:true};}},UPLOAD_RATE_LIMITER:{async limit(){return {success:true};}},SITE_ORIGIN:'https://circle.test',BOOTSTRAP_ADMIN_EMAIL:'root@example.test',BACKUP_TOKEN:'backup-test',RESTORE_TOKEN:'restore-test',DB:new D1((await readFile(new URL('../migrations/0001_circle.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0002_representative_character.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0003_notifications.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0004_character_questions.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0005_roleplay.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0006_shared_chat.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0007_roleplay_placeholder.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0008_signed_affection.sql',import.meta.url),'utf8'))),MEDIA:new R2()};for(const [id,role]of [['one','member'],['two','member'],['root','admin']]){await env.DB.prepare('INSERT INTO members(id,email,nickname,role,active,created_at,updated_at) VALUES(?,?,?,?,1,?,?)').bind(id,id+'@example.test',id,role,new Date().toISOString(),new Date().toISOString()).run();await env.DB.prepare('INSERT INTO sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').bind(digest(id),id,Date.now()+86400000).run();}return env;}
+async function fixture(){const env={AUTH_RATE_LIMITER:{async limit(){return {success:true};}},WRITE_RATE_LIMITER:{async limit(){return {success:true};}},UPLOAD_RATE_LIMITER:{async limit(){return {success:true};}},SITE_ORIGIN:'https://circle.test',BOOTSTRAP_ADMIN_EMAIL:'root@example.test',BACKUP_TOKEN:'backup-test',RESTORE_TOKEN:'restore-test',DB:new D1((await readFile(new URL('../migrations/0001_circle.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0002_representative_character.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0003_notifications.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0004_character_questions.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0005_roleplay.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0006_shared_chat.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0007_roleplay_placeholder.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0008_signed_affection.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../migrations/0009_affection_history.sql',import.meta.url),'utf8'))),MEDIA:new R2()};for(const [id,role]of [['one','member'],['two','member'],['root','admin']]){await env.DB.prepare('INSERT INTO members(id,email,nickname,role,active,created_at,updated_at) VALUES(?,?,?,?,1,?,?)').bind(id,id+'@example.test',id,role,new Date().toISOString(),new Date().toISOString()).run();await env.DB.prepare('INSERT INTO sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').bind(digest(id),id,Date.now()+86400000).run();}return env;}
 async function call(env,path,user='one',method='GET',body,headers={}){const request=new Request(env.SITE_ORIGIN+'/api'+path,{method,headers:{Origin:env.SITE_ORIGIN,...(user?{Cookie:'circle_session='+user}:{}),'Content-Type':'application/json',...headers},...(body!==undefined?{body:typeof body==='string'||body instanceof Uint8Array?body:JSON.stringify(body)}:{})});const response=await worker.fetch(request,env);let data;if(response.headers.get('Content-Type')?.includes('json'))data=await response.json();return {status:response.status,data,response};}
 test('real SQLite: invite gate, ownership, directional affection, approval, comments, media, soft delete, revision restore',async()=>{
  const env=await fixture();try{
@@ -681,4 +681,32 @@ test('older snapshots without placeholder fields restore messages to the saved v
   assert.equal((await call(fresh,'/backup/restore',null,'POST',snapshot,{Authorization:'Bearer restore-test'})).status,200);
   const restored=await fresh.DB.prepare('SELECT * FROM rp_messages WHERE id=?').bind(message.id).first();assert.equal(restored.body,'Saved message');assert.equal(restored.placeholder_removed_at,null);assert.equal(restored.deleted_at,null);
  }finally{env.DB.db.close();fresh.DB.db.close();}
+});
+
+test('affection change history is scoped, owner-removable, paginated and included in backups',async()=>{
+ const env=await fixture();try{
+ const a=(await call(env,'/characters','one','POST',{name:'A',faction:'mage'})).data,b=(await call(env,'/characters','two','POST',{name:'B',faction:'mage'})).data;
+ let score=(await call(env,'/affection','one','POST',{source_id:a.id,target_id:b.id,value:25,note:'처음'})).data;
+ score=(await call(env,'/affection','one','POST',{...score,value:-50,note:'<script>literal</script>'})).data;
+ const historyPath='/affection/'+score.id+'/changes';
+ assert.equal((await call(env,historyPath,null)).status,401);
+ const changes=(await call(env,historyPath,'two')).data;assert.equal(changes.items.length,2);assert.equal(changes.next,null);const changed=changes.items.find(row=>row.value===-50);
+ assert.equal(changed.previous_value,25);assert.equal(changed.previous_note,'처음');assert.equal(changed.note,'<script>literal</script>');assert.equal(changed.actor_id,undefined);assert.equal(changed.before_json,undefined);
+ assert.equal((await call(env,historyPath+'/'+changed.id,'two','DELETE')).status,403);
+ assert.equal((await call(env,historyPath+'/'+changed.id,'one','DELETE')).status,200);
+ assert.equal((await call(env,historyPath+'/'+changed.id,'one','DELETE')).status,200);
+ assert.equal((await call(env,historyPath)).data.items.length,1);
+ assert.equal(env.DB.db.prepare('SELECT value FROM affection WHERE id=?').get(score.id).value,-50);
+ assert.ok(env.DB.db.prepare('SELECT id FROM history WHERE id=?').get(changed.id));
+ const foreign=(await call(env,'/affection','two','POST',{source_id:b.id,target_id:a.id,value:10})).data;
+ assert.equal((await call(env,historyPath+'/'+(await call(env,'/affection/'+foreign.id+'/changes')).data.items[0].id,'one','DELETE')).status,404);
+ assert.equal((await call(env,historyPath+'?before=missing')).status,400);
+ // More than one page, all with deterministic distinct timestamps.
+ for(let i=0;i<55;i++){const value={...score,revision:i+10,value:5,note:'page '+i};await env.DB.prepare('INSERT INTO history(id,table_name,record_id,actor_id,action,after_json,created_at) VALUES(?,?,?,?,?,?,?)').bind('page-'+String(i).padStart(2,'0'),'affection',score.id,'one','update',JSON.stringify(value),'2099-01-01T00:00:'+String(i).padStart(2,'0')+'Z').run();}
+ const first=(await call(env,historyPath)).data,second=(await call(env,historyPath+'?before='+first.next)).data;assert.equal(first.items.length,50);assert.equal(second.items.length,6);assert.equal(second.next,null);assert.equal(new Set([...first.items,...second.items].map(row=>row.id)).size,56);
+ const snapshot=(await call(env,'/export','root')).data;assert.equal(snapshot.tables.affection_history_hidden.length,1);
+ env.DB.db.exec('DELETE FROM affection_history_hidden');
+ assert.equal((await call(env,'/backup/restore','root','POST',snapshot,{Authorization:'Bearer restore-test'})).status,200);
+ assert.equal(env.DB.db.prepare('SELECT COUNT(*) AS n FROM affection_history_hidden').get().n,1);
+ }finally{env.DB.db.close();}
 });

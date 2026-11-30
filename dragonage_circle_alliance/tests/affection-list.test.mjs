@@ -12,7 +12,7 @@ test('affection list keeps directional and zero scores, filters owned endpoints,
  try{
   for(const [name,sourceName] of [['portrait-'+process.pid,'Portrait'],['affection-'+process.pid,'AffectionList']]){
    const {descriptor}=parse(await readFile(new URL('../src/'+sourceName+'.vue',import.meta.url),'utf8'));
-   const code=compileScript(descriptor,{id:name,inlineTemplate:true}).content.replaceAll('"./character-theme.mjs"', '"../../src/character-theme.mjs"').replaceAll("'./character-theme.mjs'","'../../src/character-theme.mjs'").replace("'./Portrait.vue'","'./portrait-"+process.pid+".mjs'");
+   const code=compileScript(descriptor,{id:name,inlineTemplate:true}).content.replace("import {request} from './api';",'const request=(...args)=>globalThis.__affectionHistoryApi(...args);').replaceAll('"./character-theme.mjs"', '"../../src/character-theme.mjs"').replaceAll("'./character-theme.mjs'","'../../src/character-theme.mjs'").replace("'./Portrait.vue'","'./portrait-"+process.pid+".mjs'");
    const file=new URL(name+'.mjs',folder);await writeFile(file,code);files.push(file);
   }
   const List=(await import(files[1].href)).default,characters=[{id:'a',name:'에이라',owner_id:'me'},{id:'b',name:'네리스',owner_id:'other'},{id:'c',name:'로웬',owner_id:'me'}];
@@ -20,6 +20,8 @@ test('affection list keeps directional and zero scores, filters owned endpoints,
   const router=createRouter({history:createMemoryHistory(),routes:[{path:'/:pathMatch(.*)*',component:{render:()=>null}}]});await router.push('/affection');
   const compact=ref(false),targetCharacterId=ref(''),saves=[];let finishSave;
   const host=document.createElement('div');document.body.appendChild(host);app=createApp({render:()=>h(List,{characters,affection:affection.value,members:[],me:{id:'me'},compact:compact.value,targetCharacterId:targetCharacterId.value,onSave:(data,done)=>{saves.push(data);finishSave=done;}})});app.use(router);app.mount(host);
+  const historyCalls=[];let historyRemoved=false,failHistoryDelete=true;
+  globalThis.__affectionHistoryApi=async(path,options)=>{historyCalls.push({path,options});if(options?.method==='DELETE'){if(failHistoryDelete)throw Error('삭제 실패');historyRemoved=true;return {ok:true};}return {items:historyRemoved?[]:[{id:'history1',value:75,note:'서고에서 쌓인 신뢰',previous_value:0,previous_note:'이전 설명',created_at:'2026-11-17T01:00:00Z'}],next:null};};
   const scores=()=>[...host.querySelectorAll('[role="meter"]')].map(el=>Number(el.getAttribute('aria-valuenow')));
   const change=async(label,value)=>{const select=host.querySelector('[aria-label="'+label+'"]');select.value=value;select.dispatchEvent(new window.Event('change',{bubbles:true}));await nextTick();};
   assert.deepEqual(scores(),[75,45,0]);assert.ok(host.querySelector('a').getAttribute('href').endsWith('/characters/a'));
@@ -34,6 +36,12 @@ test('affection list keeps directional and zero scores, filters owned endpoints,
   assert.ok(host.querySelector('.affection-edit-form .primary-button').disabled);
   finishSave(false,'다른 곳에서 수정되었습니다.');await nextTick();assert.equal(editValue.value,'-40');assert.match(host.querySelector('[role="alert"]').textContent,/다른 곳/);
   host.querySelector('.affection-edit-form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));finishSave(true);await nextTick();assert.ok(!host.querySelector('.affection-edit-form'));
+  const historyPanel=host.querySelector('.affection-history');historyPanel.open=true;historyPanel.dispatchEvent(new window.Event('toggle'));await new Promise(resolve=>setImmediate(resolve));await nextTick();
+  assert.match(historyPanel.textContent,/프랜들리 \+75/);assert.match(historyPanel.textContent,/이전 설명/);assert.ok(!historyPanel.querySelector('script'));
+  historyPanel.querySelector('.affection-history-delete').click();await nextTick();assert.match(historyPanel.textContent,/현재 점수는 유지/);
+  const confirmDelete=()=>[...historyPanel.querySelectorAll('button')].find(button=>button.textContent==='기록 삭제 확인');confirmDelete().click();await new Promise(resolve=>setImmediate(resolve));await nextTick();assert.match(historyPanel.textContent,/삭제 실패/);assert.equal(historyPanel.querySelectorAll('li').length,1);
+  failHistoryDelete=false;confirmDelete().click();await new Promise(resolve=>setImmediate(resolve));await nextTick();assert.equal(historyPanel.querySelectorAll('li').length,0);assert.deepEqual(scores(),[75,45,0]);assert.ok(historyCalls.some(call=>call.path==='/affection/1/changes/history1'&&call.options?.method==='DELETE'));
+  const otherHistory=host.querySelectorAll('.affection-history')[1];otherHistory.open=true;otherHistory.dispatchEvent(new window.Event('toggle'));await new Promise(resolve=>setImmediate(resolve));await nextTick();assert.ok(!otherHistory.querySelector('.affection-history-delete'));
   await change('호감도 기록 범위','sent');assert.deepEqual(scores(),[75,0]);
   await change('호감도 기록 범위','received');assert.deepEqual(scores(),[45,0]);
   await change('호감도 기록 범위','all');await change('호감도 정렬','low');assert.deepEqual(scores(),[0,45,75]);
@@ -51,5 +59,5 @@ test('affection list keeps directional and zero scores, filters owned endpoints,
   compact.value=false;targetCharacterId.value='';await nextTick();await change('호감도 정렬','low');assert.deepEqual(scores(),[-75,0,45]);assert.match(host.textContent,/프랜들리 · \+45/);assert.match(host.textContent,/중립 · 0/);
   compact.value=true;targetCharacterId.value='none';await nextTick();assert.deepEqual(scores(),[]);assert.match(host.textContent,/이 캐릭터를 향한 호감도 기록이 없습니다/);
   compact.value=false;targetCharacterId.value='';affection.value=[];await nextTick();assert.match(host.textContent,/아직 등록된 호감도가 없습니다/);
- }finally{app?.unmount();for(const file of files)await unlink(file);await window.happyDOM.abort();window.close();for(const[name,value]of previous)if(value===undefined)delete globalThis[name];else globalThis[name]=value;}
+ }finally{delete globalThis.__affectionHistoryApi;app?.unmount();for(const file of files)await unlink(file);await window.happyDOM.abort();window.close();for(const[name,value]of previous)if(value===undefined)delete globalThis[name];else globalThis[name]=value;}
 });

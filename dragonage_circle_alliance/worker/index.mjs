@@ -1,3 +1,4 @@
+import {affectionHistoryRoute} from './affection-history.mjs';
 import {chatRoute} from './chat.mjs';
 export {ChatRoom} from './chat.mjs';
 import {limitAuthentication,limitMemberWrite,secureApiResponse} from './security.mjs';
@@ -111,7 +112,7 @@ async function saveRecord(env,me,table,input,restore=false,ctx,clientId=''){
  return table==='members'?memberView(env,row):row;
 }
 async function snapshot(env){
- const names=[...tables,...roleplayTables,'chat_messages','uploads','history','backup_runs','notifications'];const results=await env.DB.batch(names.map(t=>env.DB.prepare('SELECT * FROM '+t+' ORDER BY created_at,'+(['uploads','rp_assets'].includes(t)?'path':'id'))));return {format:'circle-cloudflare-v1',exported_at:now(),tables:Object.fromEntries(names.map((t,i)=>[t,results[i].results]))};
+ const names=[...tables,...roleplayTables,'chat_messages','uploads','history','affection_history_hidden','backup_runs','notifications'];const results=await env.DB.batch(names.map(t=>env.DB.prepare('SELECT * FROM '+t+' ORDER BY created_at,'+(['uploads','rp_assets'].includes(t)?'path':'id'))));return {format:'circle-cloudflare-v1',exported_at:now(),tables:Object.fromEntries(names.map((t,i)=>[t,results[i].results]))};
 }
 async function backupAuthorized(req,env,restore=false){const expected=restore?env.RESTORE_TOKEN:env.BACKUP_TOKEN;if(!expected||!req.headers.get('Authorization')||await hash(req.headers.get('Authorization'))!==await hash('Bearer '+expected))fail('백업 인증에 실패했습니다.',403);}
 async function backupRoute(req,env,path,ctx){
@@ -123,7 +124,7 @@ async function backupRoute(req,env,path,ctx){
  }
  if(path==='/backup/restore'&&req.method==='POST'){
   await backupAuthorized(req,env,true);const b=await req.json();if(b.format!=='circle-cloudflare-v1')fail('잘못된 백업 형식');
-  const names=[...tables.filter(t=>t!=='questions'||Array.isArray(b.tables?.questions)),...roleplayTables.filter(t=>Array.isArray(b.tables?.[t])),...(Array.isArray(b.tables?.chat_messages)?['chat_messages']:[]),'uploads','history',...(Array.isArray(b.tables?.backup_runs)?['backup_runs']:[]),...(Array.isArray(b.tables?.notifications)?['notifications']:[])];for(const t of names)if(!Array.isArray(b.tables?.[t]))fail('불완전한 백업: '+t);
+  const names=[...tables.filter(t=>t!=='questions'||Array.isArray(b.tables?.questions)),...roleplayTables.filter(t=>Array.isArray(b.tables?.[t])),...(Array.isArray(b.tables?.chat_messages)?['chat_messages']:[]),'uploads','history',...(Array.isArray(b.tables?.affection_history_hidden)?['affection_history_hidden']:[]),...(Array.isArray(b.tables?.backup_runs)?['backup_runs']:[]),...(Array.isArray(b.tables?.notifications)?['notifications']:[])];for(const t of names)if(!Array.isArray(b.tables?.[t]))fail('불완전한 백업: '+t);
   for(const u of b.tables.uploads){const obj=await env.MEDIA.head(u.path);if(!obj||obj.size!==u.bytes)fail('이미지 원본을 먼저 복구하세요: '+u.path);}
   const statements=[env.DB.prepare('PRAGMA defer_foreign_keys=ON')];
   for(const t of names){const schema=await env.DB.prepare('PRAGMA table_info('+t+')').all();const allowed=new Set(schema.results.map(c=>c.name));for(const originalRow of b.tables[t]){const row=t==='rp_messages'?{...originalRow,placeholder_removed_at:originalRow.placeholder_removed_at??null}:originalRow;const keys=Object.keys(row);if(!keys.length||keys.some(k=>!allowed.has(k)))fail('잘못된 백업 필드');statements.push(env.DB.prepare(`INSERT INTO ${t} (${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')}) ON CONFLICT(${['uploads','rp_assets'].includes(t)?'path':'id'}) DO UPDATE SET ${keys.map(k=>`${k}=excluded.${k}`).join(',')}`).bind(...keys.map(k=>row[k])));}}
@@ -143,6 +144,7 @@ async function routeRequest(req,env,ctx){
   const me=await session(req,env);
   await limitMemberWrite(req,env,path,me);
   if(path.startsWith('/chat/'))return await chatRoute(req,env,me,await hash(cookie(req,'circle_session')));
+  if(/^\/affection\/[^/]+\/changes(?:\/[^/]+)?$/.test(path))return await affectionHistoryRoute(req,env,me,ctx);
   if(path==='/me')return json(me);
   if(path.startsWith('/roleplay/'))return await roleplayRoute(req,env,me,ctx);
   if(path==='/live')return await openRealtime(req,env,me,await hash(cookie(req,'circle_session')));

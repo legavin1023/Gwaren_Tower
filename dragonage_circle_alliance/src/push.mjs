@@ -53,3 +53,11 @@ export async function disablePush() {
  const registration=await registerPushWorker(),subscription=await registration?.pushManager.getSubscription();
  if(subscription){await request('/push/unsubscribe',{method:'POST',body:JSON.stringify({endpoint:subscription.endpoint})});await subscription.unsubscribe();}
 }
+
+// Local device check: real server deliveries use encrypted Web Push separately.
+export async function showPushTest() {
+ const unsupported=environmentMessage();if(unsupported)throw new Error(unsupported);
+ if(Notification.permission!=='granted')throw new Error('이 기기의 알림을 먼저 허용해 주세요.');
+ const registration=await registerPushWorker();
+ await registration.showNotification('Gwaren Tower 알림 확인',{body:'이 기기에서 알림을 받을 수 있습니다. 새 글과 댓글 소식도 이곳으로 전달됩니다.',tag:'circle-device-test',data:{url:'#/home'}});
+}
