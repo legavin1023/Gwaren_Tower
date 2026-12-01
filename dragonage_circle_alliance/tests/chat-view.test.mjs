@@ -10,7 +10,7 @@ test('chat UI preserves failed drafts and retries IDs, prevents IME sends, rende
    code=code.replace(/import\s*\{\s*request\s*\}\s*from\s*['"]\.\/api['"];?/g,"const {request}=globalThis.__chatUI;");
    code=code.replace(/import\s*\{\s*createChatConnection\s*,\s*mergeChatMessages\s*,\s*chatEnterSends\s*,?\s*\}\s*from\s*['"]\.\/chat-client\.mjs['"];?/g,"import {mergeChatMessages,chatEnterSends} from '../../src/chat-client.mjs';const {createChatConnection}=globalThis.__chatUI;");
    code=code.replace(/from ['"]\.\/ChatView\.vue['"]/g,"from './chat-ChatView-"+process.pid+".mjs'");
-   code=code.replace(/from ['"]\.\/Portrait\.vue['"]/g,"from './chat-Portrait-"+process.pid+".mjs'").replace(/from ['"]\.\/([^'"]+\.mjs)['"]/g,(all,name)=>name.startsWith('chat-')?all:"from '../../src/"+name+"'");
+   code=code.replace(/from ['"]\.\/Portrait\.vue['"]/g,"from './chat-Portrait-"+process.pid+".mjs'").replace(/from ['"]\.\/([^'"]+\.mjs)['"]/g,(all,name)=>(name.startsWith('chat-Portrait-')||name.startsWith('chat-ChatView-'))?all:"from '../../src/"+name+"'");
    const file=new URL('chat-'+name+'-'+process.pid+'.mjs',folder);await writeFile(file,code);files.push(file);
   }
   const {createApp,h,nextTick,ref}=await import('vue'),{createRouter,createMemoryHistory}=await import('vue-router'),View=(await import(files[1].href)).default;
@@ -32,8 +32,8 @@ test('chat UI preserves failed drafts and retries IDs, prevents IME sends, rende
   callbacks.onPresence({members:[{id:'one',nickname:'Me'},{id:'two',nickname:'Other'}],typing:['two']});await nextTick();assert.match(host.querySelector('.chat-online summary').textContent,/2명/);assert.match(host.querySelector('.chat-typing').textContent,/Other님이 입력 중/);
   viewport.height=320;viewport.dispatchEvent(new window.Event('resize'));await nextTick();assert.equal(host.querySelector('.chat-room').style.getPropertyValue('--chat-height'),'308px');
   app.unmount();app=null;assert.equal(stopped,true);
-  const Dock=(await import(files[2].href)).default,pageTarget=ref(null),page=document.createElement('div');document.body.append(page);viewport.height=800;
-  app=createApp({render:()=>h(Dock,{me:{id:'one'},members:[],characters:[],pageTarget:pageTarget.value})});app.use(router);app.mount(host);await nextTick();await nextTick();
+  const Dock=(await import(files[2].href)).default,pageOpen=ref(false);viewport.height=800;
+  app=createApp({render:()=>h('div',[pageOpen.value?h(View,{me:{id:'one'},members:[],characters:[]}):null,h(Dock,{me:{id:'one'},members:[],characters:[],pageOpen:pageOpen.value})])});app.use(router);app.mount(host);await nextTick();await nextTick();
   const startConnections=connectionCount,startStops=stopCount;
   assert.equal(host.querySelector('.chat-dock-toggle').getAttribute('aria-expanded'),'false');
   callbacks.onPresence({members:[{id:'one'},{id:'two'}],typing:[]});await nextTick();assert.match(host.querySelector('.chat-dock-toggle').textContent,/접속 2명/);
@@ -42,10 +42,10 @@ test('chat UI preserves failed drafts and retries IDs, prevents IME sends, rende
   assert.equal(host.querySelector('.chat-room').style.getPropertyValue('--chat-height'),'436px');
   host.querySelector('.chat-dock-toggle').click();await nextTick();assert.equal(host.querySelector('textarea'),dockInput);assert.equal(connectionCount,startConnections);assert.equal(stopCount,startStops);
   callbacks.onPresence({members:[{id:'one'},{id:'two'},{id:'three'}],typing:[]});await nextTick();assert.match(host.querySelector('.chat-dock-toggle').textContent,/접속 3명/);
-  pageTarget.value=page;await nextTick();await nextTick();assert.equal(page.querySelector('textarea'),dockInput);assert.equal(dockInput.value,'다른 메뉴에서도 유지할 초안');assert.equal(connectionCount,startConnections);assert.equal(host.querySelector('.chat-dock').style.display,'none');
-  pageTarget.value=null;await nextTick();await nextTick();assert.equal(host.querySelector('textarea'),dockInput);assert.equal(connectionCount,startConnections);
-  host.querySelector('.chat-dock-toggle').click();await nextTick();await nextTick();assert.equal(dockInput.value,'다른 메뉴에서도 유지할 초안');
-  host.querySelector('.chat-dock-close').click();await nextTick();assert.ok(!host.querySelector('textarea'));assert.equal(stopCount,startStops+1);
-  host.querySelector('.chat-dock-launch').click();await nextTick();await nextTick();assert.equal(connectionCount,startConnections+1);assert.ok(host.querySelector('textarea'));page.remove();
+  pageOpen.value=true;await nextTick();await nextTick();assert.equal(host.querySelectorAll('textarea').length,1);assert.ok(host.querySelector('.chat-heading'));assert.equal(host.querySelector('textarea').value,'다른 메뉴에서도 유지할 초안');assert.equal(connectionCount,startConnections+1);assert.equal(stopCount,startStops+1);assert.equal(host.querySelector('.chat-dock').style.display,'none');
+  pageOpen.value=false;await nextTick();await nextTick();assert.equal(host.querySelectorAll('textarea').length,1);assert.equal(connectionCount,startConnections+2);assert.equal(stopCount,startStops+2);
+  host.querySelector('.chat-dock-toggle').click();await nextTick();await nextTick();assert.equal(host.querySelector('textarea').value,'다른 메뉴에서도 유지할 초안');
+  host.querySelector('.chat-dock-close').click();await nextTick();assert.ok(!host.querySelector('textarea'));assert.equal(stopCount,startStops+3);
+  host.querySelector('.chat-dock-launch').click();await nextTick();await nextTick();assert.equal(connectionCount,startConnections+3);assert.equal(host.querySelector('textarea').value,'다른 메뉴에서도 유지할 초안');
  }finally{app?.unmount();for(const file of files)await unlink(file);delete globalThis.__chatUI;await window.happyDOM.abort();window.close();for(const[name,value]of previous)if(value===undefined)delete globalThis[name];else globalThis[name]=value;}
 });

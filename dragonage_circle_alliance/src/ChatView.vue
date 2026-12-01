@@ -149,8 +149,10 @@ import {
   chatEnterSends,
 } from "./chat-client.mjs";
 import Portrait from "./Portrait.vue";
+import {getChatDraft,saveChatDraft} from "./chat-draft.mjs";
 const props = defineProps({ me: Object, members: Array, characters: Array, floating: Boolean, visible: {type:Boolean,default:true} });
 const emit=defineEmits(["state"]);
+const savedDraft=getChatDraft(props.me.id);
 const root = ref(null),
   list = ref(null),
   input = ref(null),
@@ -159,7 +161,7 @@ const root = ref(null),
   online = ref([]),
   typers = ref([]),
   status = ref("connecting"),
-  draft = ref(""),
+  draft = ref(savedDraft.body),
   loading = ref(true),
   loadingOlder = ref(false),
   hasMore = ref(false),
@@ -171,8 +173,10 @@ let connection = null,
   pinned = true,
   composing = false,
   disposed = false,
-  pendingId = "",
-  pendingBody = "";
+  pendingId = savedDraft.requestId,
+  pendingBody = savedDraft.pendingBody;
+function rememberDraft(){saveChatDraft(props.me.id,{body:draft.value,requestId:pendingId,pendingBody});}
+watch(draft,rememberDraft,{flush:"sync"});
 const statusLabel = computed(
   () =>
     ({
@@ -311,6 +315,7 @@ async function send() {
     pendingId = crypto.randomUUID();
     pendingBody = body;
   }
+  rememberDraft();
   sending.value = true;
   error.value = "";
   failed.value = false;
@@ -377,6 +382,7 @@ onMounted(() => {
   });
 });
 onBeforeUnmount(() => {
+  rememberDraft();
   disposed = true;
   connection?.stop();
   window.removeEventListener("resize", measure);

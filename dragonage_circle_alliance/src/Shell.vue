@@ -510,7 +510,7 @@
           </p></template
         >
         <ActivityRecords v-else-if="route.path === '/bookmarks'" bookmarks :version="activityVersion + roleplayVersion" />
-        <div v-else-if="route.path === '/chat'" ref="chatPageTarget" class="chat-page-target"></div>
+        <ChatView v-else-if="route.path === '/chat'" :me="viewMe" :members="members" :characters="characters" />
         <RoleplayView
           v-else-if="route.path.startsWith('/roleplay')"
           :me="viewMe"
@@ -1464,7 +1464,7 @@
         </div>
       </div>
     </section>
-    <ChatDock :key="me.id" :me="viewMe" :members="members" :characters="characters" :page-target="chatPageTarget" />
+    <ChatDock :key="me.id" :me="viewMe" :members="members" :characters="characters" :page-open="route.path === '/chat'" />
   </div>
 </template>
 <script setup>
@@ -1517,7 +1517,7 @@ import ImageSlider from "./ImageSlider.vue";
 import LogBoard from "./LogBoard.vue";
 import { canEditRelationship } from "./relationship-archive.mjs";
 const ChatDock = defineAsyncComponent(() => import("./ChatDock.vue"));
-const chatPageTarget=ref(null);
+const ChatView = defineAsyncComponent(() => import("./ChatView.vue"));
 import AffectionList from "./AffectionList.vue";
 import NotificationCenter from "./NotificationCenter.vue";
 import { notificationPath } from "./notificationRoutes.mjs";
