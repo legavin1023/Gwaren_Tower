@@ -450,7 +450,10 @@ test('device push uses encrypted payloads, rejects endpoint takeover/SSRF, clean
   assert.equal(sent.length,1);assert.equal(sent[0].payload.headers['content-encoding'],'aes128gcm');
   assert.ok(sent[0].payload.headers.authorization.startsWith('vapid '));
   assert.ok(!Buffer.from(sent[0].payload.body).toString().includes('비밀 알림 본문'));
-  assert.equal(sent[0].payload.redirect,'error');
+  assert.equal(sent[0].payload.redirect,'manual');
+  const redirectCalls=[];
+  const redirectResult=await sendNotifications(env,[event],async(url,init)=>{redirectCalls.push(url);assert.equal(init.redirect,'manual');return new Response(null,{status:307,headers:{Location:'https://evil.test/steal'}});});
+  assert.equal(redirectCalls.length,1);assert.equal(redirectCalls[0],subscription.endpoint);assert.equal(redirectResult.accepted,0);assert.deepEqual(redirectResult.errors,['HTTP_307']);
   await sendNotifications(env,[{...event,reasons:['new_post']}],async()=>{throw Error('disabled event must not send');});
   assert.equal((await call(env,'/push/state','two','POST',{endpoint:subscription.endpoint})).data.preferences.new_post,false);
   await sendNotifications(env,[event],async()=>new Response(null,{status:410}));

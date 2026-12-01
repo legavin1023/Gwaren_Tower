@@ -81,8 +81,10 @@ export async function sendNotifications(env,events,send=fetch,options={}) {
   try {
    const subscription=validateSubscription(JSON.parse(sub.subscription));
    const payload=await buildPushPayload({data:{title:event.title,body:event.body,url:event.url,eventId:event.id},options:{ttl:86400,urgency:'normal'}},subscription,{subject:env.PUSH_VAPID_SUBJECT||'mailto:'+env.BOOTSTRAP_ADMIN_EMAIL,publicKey:env.PUSH_VAPID_PUBLIC_KEY,privateKey:env.PUSH_VAPID_PRIVATE_KEY});
+   // Older Workers reject redirect:'error' itself. Manual never forwards VAPID
+   // credentials to another URL; all 3xx responses are failures below.
    stage='deliver';
-   const response=await send(subscription.endpoint,{...payload,redirect:'error',signal:AbortSignal.timeout(10000)});
+   const response=await send(subscription.endpoint,{...payload,redirect:'manual',signal:AbortSignal.timeout(10000)});
    if(response.ok)result.accepted++;
    else {result.failed++;result.errors.push('HTTP_'+response.status);if([404,410].includes(response.status)){result.expired++;await env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND member_id=?').bind(sub.endpoint,sub.member_id).run();}console.error('Push delivery failed: HTTP '+response.status);}
    await response.body?.cancel();
