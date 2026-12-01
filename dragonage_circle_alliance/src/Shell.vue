@@ -1109,6 +1109,7 @@
         <p v-else class="empty-state">페이지를 찾을 수 없습니다.</p>
       </main>
     </div>
+    <ChatDock :key="me.id" :me="viewMe" :members="members" :characters="characters" :page-open="route.path === '/chat'" />
   </div>
   <div v-if="modal" class="modal-overlay">
     <section
@@ -1464,7 +1465,6 @@
         </div>
       </div>
     </section>
-    <ChatDock :key="me.id" :me="viewMe" :members="members" :characters="characters" :page-open="route.path === '/chat'" />
   </div>
 </template>
 <script setup>
