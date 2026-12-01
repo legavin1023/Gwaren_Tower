@@ -877,3 +877,21 @@ test('bookmark pagination is stable across equal dates, unavailable targets and 
  assert.equal((await call(env,'/bookmarks?type=message')).data.items.length,0);
  }finally{env.DB.db.close();}
 });
+
+test('server push test targets only the current member device and reports provider and encryption failures',async()=>{
+ const env=await fixture(),originalFetch=globalThis.fetch;try{
+ const server=pushKeypair(),device=pushKeypair();env.PUSH_VAPID_PUBLIC_KEY=server.publicKey;env.PUSH_VAPID_PRIVATE_KEY=server.privateKey;
+ const endpoint='https://fcm.googleapis.com/fcm/send/private-device',subscription={endpoint,keys:{p256dh:device.publicKey,auth:randomBytes(16).toString('base64url')}};
+ await call(env,'/push/subscribe','two','POST',{subscription,preferences:{new_post:false,new_comment:false,tag:false,own_comment:false}});
+ await call(env,'/push/subscribe','two','POST',{subscription:{...subscription,endpoint:endpoint+'-other'}});
+ const sent=[];globalThis.fetch=async(url,payload)=>{sent.push({url,payload});return new Response(null,{status:201});};
+ assert.equal((await call(env,'/push/test',null,'POST',{endpoint})).status,401);
+ assert.equal((await call(env,'/push/test','one','POST',{endpoint})).status,404);assert.equal(sent.length,0);
+ const accepted=await call(env,'/push/test','two','POST',{endpoint});assert.equal(accepted.status,200);assert.equal(accepted.data.accepted,true);assert.equal(sent.length,1);assert.equal(sent[0].url,endpoint);assert.equal(sent[0].payload.headers['content-encoding'],'aes128gcm');
+ assert.equal(env.DB.db.prepare('SELECT COUNT(*) AS n FROM notifications').get().n,0);
+ globalThis.fetch=async()=>new Response(null,{status:403});const rejected=await call(env,'/push/test','two','POST',{endpoint});assert.equal(rejected.status,502);assert.match(JSON.stringify(rejected.data),/HTTP_403/);assert.ok(!JSON.stringify(rejected.data).includes(endpoint));
+ env.PUSH_VAPID_PRIVATE_KEY='invalid';const invalid=await call(env,'/push/test','two','POST',{endpoint});assert.equal(invalid.status,502);assert.match(JSON.stringify(invalid.data),/ENCRYPT_FAILED/);env.PUSH_VAPID_PRIVATE_KEY=server.privateKey;
+ globalThis.fetch=async()=>new Response(null,{status:410});assert.equal((await call(env,'/push/test','two','POST',{endpoint})).status,410);assert.equal((await call(env,'/push/state','two','POST',{endpoint})).data.subscribed,false);
+ assert.equal((await call(env,'/push/state','two','POST',{endpoint:endpoint+'-other'})).data.subscribed,true);
+ }finally{globalThis.fetch=originalFetch;env.DB.db.close();}
+});

@@ -70,21 +70,25 @@ export function validateSubscription(subscription) {
  return {endpoint:subscription.endpoint,expirationTime:subscription.expirationTime??null,keys:{p256dh:subscription.keys.p256dh,auth:subscription.keys.auth}};
 }
 export function shouldPush(event,prefs) {return event.reasons.some(reason=>prefs[reason]);}
-export async function sendNotifications(env,events,send=fetch) {
- if(!events.length||!env.PUSH_VAPID_PUBLIC_KEY||!env.PUSH_VAPID_PRIVATE_KEY)return;
+export async function sendNotifications(env,events,send=fetch,options={}) {
+ const result={attempted:0,accepted:0,failed:0,expired:0,errors:[]};
+ if(!events.length||!env.PUSH_VAPID_PUBLIC_KEY||!env.PUSH_VAPID_PRIVATE_KEY)return result;
  const subscriptions=(await env.DB.prepare('SELECT p.* FROM push_subscriptions p JOIN members m ON m.id=p.member_id JOIN sessions s ON s.token_hash=p.session_hash AND s.member_id=p.member_id WHERE m.active=1 AND s.expires_at>?').bind(Date.now()).all()).results;
  // Bounded concurrency keeps fan-out within Workers' connection limit.
- const tasks=events.flatMap(event=>subscriptions.filter(sub=>sub.member_id===event.member_id&&shouldPush(event,preferences(JSON.parse(sub.preferences)))).map(sub=>({event,sub})));
+ const tasks=events.flatMap(event=>subscriptions.filter(sub=>sub.member_id===event.member_id&&(!options.endpoint||sub.endpoint===options.endpoint)&&(options.force||shouldPush(event,preferences(JSON.parse(sub.preferences))))).map(sub=>({event,sub})));
  for(let index=0;index<tasks.length;index+=4)await Promise.all(tasks.slice(index,index+4).map(async({event,sub})=>{
+  result.attempted++;let stage='encrypt';
   try {
    const subscription=validateSubscription(JSON.parse(sub.subscription));
    const payload=await buildPushPayload({data:{title:event.title,body:event.body,url:event.url,eventId:event.id},options:{ttl:86400,urgency:'normal'}},subscription,{subject:env.PUSH_VAPID_SUBJECT||'mailto:'+env.BOOTSTRAP_ADMIN_EMAIL,publicKey:env.PUSH_VAPID_PUBLIC_KEY,privateKey:env.PUSH_VAPID_PRIVATE_KEY});
+   stage='deliver';
    const response=await send(subscription.endpoint,{...payload,redirect:'error',signal:AbortSignal.timeout(10000)});
-   if([404,410].includes(response.status))await env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND member_id=?').bind(sub.endpoint,sub.member_id).run();
-   else if(!response.ok)console.error('Push delivery failed: HTTP '+response.status);
+   if(response.ok)result.accepted++;
+   else {result.failed++;result.errors.push('HTTP_'+response.status);if([404,410].includes(response.status)){result.expired++;await env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND member_id=?').bind(sub.endpoint,sub.member_id).run();}console.error('Push delivery failed: HTTP '+response.status);}
    await response.body?.cancel();
-  }catch{console.error('Push delivery failed');}
+  }catch{result.failed++;result.errors.push(stage==='encrypt'?'ENCRYPT_FAILED':'DELIVERY_FAILED');console.error('Push delivery failed at '+stage);}
  }));
+ return result;
 }
 
 export async function notificationRoute(req,env,path,me,sessionHash,ctx) {
@@ -116,6 +120,18 @@ export async function notificationRoute(req,env,path,me,sessionHash,ctx) {
   if(!old&&count.n>=10)fail('계정당 알림 기기는 최대 10개입니다.');
   await env.DB.prepare('INSERT INTO push_subscriptions(endpoint,member_id,session_hash,subscription,preferences,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET session_hash=excluded.session_hash,subscription=excluded.subscription,preferences=excluded.preferences,updated_at=excluded.updated_at WHERE push_subscriptions.member_id=excluded.member_id').bind(subscription.endpoint,me.id,sessionHash,JSON.stringify(subscription),JSON.stringify(preferences(body.preferences)),stamp,stamp).run();
   return json({ok:true});
+ }
+ if(path==='/push/test'&&req.method==='POST') {
+  if(!env.PUSH_VAPID_PUBLIC_KEY||!env.PUSH_VAPID_PRIVATE_KEY)fail('푸시 서버 키가 설정되지 않았습니다.',503);
+  const body=await req.json(),endpoint=String(body.endpoint||'');
+  if(!endpoint||endpoint.length>2048)fail('이 기기의 알림을 먼저 허용해 주세요.');
+  const device=await env.DB.prepare('SELECT session_hash FROM push_subscriptions WHERE endpoint=? AND member_id=?').bind(endpoint,me.id).first();
+  if(!device)fail('이 기기의 알림을 다시 허용해 주세요.',404);
+  if(device.session_hash!==sessionHash)fail('로그인이 갱신되었습니다. 알림 설정을 다시 저장해 주세요.',409);
+  const result=await sendNotifications(env,[{id:crypto.randomUUID(),member_id:me.id,reasons:[],title:'Gwaren Tower 서버 테스트',body:'서버에서 이 기기로 보낸 테스트 알림입니다.',url:'#/home'}],fetch,{endpoint,force:true});
+  if(result.expired)fail('기기 구독이 만료되었습니다. 알림을 다시 허용해 주세요.',410);
+  if(!result.accepted)fail('서버에서 푸시를 전달하지 못했습니다. ('+(result.errors[0]||'NO_ACTIVE_DEVICE')+')',502);
+  return json({accepted:true});
  }
  if(path==='/push/unsubscribe'&&req.method==='POST') {const body=await req.json();await env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND member_id=?').bind(String(body.endpoint||''),me.id).run();return json({ok:true});}
  fail('알림 경로를 찾을 수 없습니다.',404);
