@@ -1,23 +1,24 @@
 <template>
- <aside v-show="!pageOpen" class="chat-dock" :class="{'chat-dock--open':mode==='open','chat-dock--closed':mode==='closed'}" :style="{'--chat-keyboard-offset':keyboardOffset+'px'}" aria-label="고정 잡담창">
-  <button v-if="mode==='closed'" type="button" class="primary-button chat-dock-launch" @click="mode='open'">잡담 열기</button>
-  <header v-else class="chat-dock-heading">
+ <aside v-show="!pageOpen" class="chat-dock" :class="{'chat-dock--open':mode==='open'}" :style="{'--chat-keyboard-offset':keyboardOffset+'px'}" aria-label="고정 잡담창">
+  <header class="chat-dock-heading">
    <button type="button" class="chat-dock-toggle" :aria-expanded="mode==='open'" aria-controls="floating-chat-content" @click="mode=mode==='open'?'collapsed':'open'"><strong>잡담</strong><span role="status">{{ presenceLabel }}</span><span aria-hidden="true">{{ mode==='open'?'▾':'▴' }}</span></button>
-   <button type="button" class="chat-dock-close" aria-label="고정 잡담창 닫기" @click="mode='closed'">×</button>
+   <button type="button" class="chat-dock-close" aria-label="잡담창 접기" @click="mode='collapsed'">×</button>
   </header>
   <div id="floating-chat-content" v-show="mode==='open'" class="chat-dock-body">
-   <ChatView v-if="!pageOpen && mode!=='closed'" v-show="mode==='open'" :me="me" :members="members" :characters="characters" floating :visible="mode==='open'" @state="chatState=$event" />
+   <ChatView v-if="!pageOpen" v-show="mode==='open'" :me="me" :members="members" :characters="characters" floating :visible="mode==='open'" @state="chatState=$event" />
   </div>
  </aside>
 
 </template>
 <script setup>
-import {ref,computed,onMounted,onBeforeUnmount,onUnmounted} from 'vue';
+import {ref,computed,onMounted,onBeforeUnmount,onUnmounted,watch} from 'vue';
 import ChatView from './ChatView.vue';
 import {clearChatDraft} from './chat-draft.mjs';
 const props=defineProps({me:Object,members:Array,characters:Array,pageOpen:Boolean});
+const emit=defineEmits(['state']);
 const mode=ref('collapsed'),keyboardOffset=ref(0),chatState=ref({count:0,status:'connecting'});
 const presenceLabel=computed(()=>chatState.value.status==='live'?'접속 '+chatState.value.count+'명':({connecting:'접속 확인 중',reconnecting:'재연결 중',offline:'오프라인',unauthorized:'로그인 필요',unavailable:'연결 불가'}[chatState.value.status]||'접속 확인 중'));
+watch(chatState,value=>emit('state',value),{immediate:true});
 function viewportChanged(){const viewport=window.visualViewport;keyboardOffset.value=viewport?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0;}
 onMounted(()=>{viewportChanged();window.visualViewport?.addEventListener('resize',viewportChanged);window.visualViewport?.addEventListener('scroll',viewportChanged);});
 onUnmounted(()=>clearChatDraft(props.me.id));

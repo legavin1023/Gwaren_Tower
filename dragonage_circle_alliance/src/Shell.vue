@@ -44,7 +44,7 @@
           :to="item.path"
           class="nav-item"
           @click="navigationOpen = false"
-          ><CodexIcon :name="item.icon" /><span>{{ item.label }}</span
+          ><CodexIcon :name="item.icon" /><span>{{ item.label }}<small v-if="item.path==='/chat'" class="nav-chat-presence" role="status">{{ chatPresence.status==='live' ? chatPresence.count+'명' : '접속 확인 중' }}</small></span
           ><small class="nav-index" aria-hidden="true">{{
             ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][index]
           }}</small></router-link
@@ -510,7 +510,7 @@
           </p></template
         >
         <ActivityRecords v-else-if="route.path === '/bookmarks'" bookmarks :version="activityVersion + roleplayVersion" />
-        <ChatView v-else-if="route.path === '/chat'" :me="viewMe" :members="members" :characters="characters" />
+        <ChatView v-else-if="route.path === '/chat'" :me="viewMe" :members="members" :characters="characters" @state="chatPresence=$event" />
         <RoleplayView
           v-else-if="route.path.startsWith('/roleplay')"
           :me="viewMe"
@@ -1109,7 +1109,7 @@
         <p v-else class="empty-state">페이지를 찾을 수 없습니다.</p>
       </main>
     </div>
-    <ChatDock :key="me.id" :me="viewMe" :members="members" :characters="characters" :page-open="route.path === '/chat'" />
+    <ChatDock :key="me.id" :me="viewMe" :members="members" :characters="characters" :page-open="route.path === '/chat'" @state="chatPresence=$event" />
   </div>
   <div v-if="modal" class="modal-overlay">
     <section
@@ -1516,6 +1516,7 @@ import AccountControls from "./AccountControls.vue";
 import ImageSlider from "./ImageSlider.vue";
 import LogBoard from "./LogBoard.vue";
 import { canEditRelationship } from "./relationship-archive.mjs";
+const chatPresence=ref({count:0,status:"connecting"});
 const ChatDock = defineAsyncComponent(() => import("./ChatDock.vue"));
 const ChatView = defineAsyncComponent(() => import("./ChatView.vue"));
 import AffectionList from "./AffectionList.vue";
