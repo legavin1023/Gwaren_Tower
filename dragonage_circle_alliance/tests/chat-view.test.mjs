@@ -2,17 +2,18 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 test('chat UI preserves failed drafts and retries IDs, prevents IME sends, renders text safely and anchors history/new messages',async()=>{
  const window=new Window({url:'http://localhost:8090'}),names=['window','document','Element','HTMLElement','SVGElement','Node','Document','ShadowRoot','history','location'];const previous=new Map(names.map(name=>[name,globalThis[name]]));for(const name of names)globalThis[name]=name==='window'?window:window[name];
  const viewport=new window.EventTarget();viewport.height=800;viewport.offsetTop=0;window.visualViewport=viewport;
- const folder=new URL('../.wrangler/component-tests/',import.meta.url);await mkdir(folder,{recursive:true});const files=[];let app,callbacks,stopped=false,fail=true;const calls=[];
+ const folder=new URL('../.wrangler/component-tests/',import.meta.url);await mkdir(folder,{recursive:true});const files=[];let app,callbacks,stopped=false,fail=true;const calls=[];let connectionCount=0,stopCount=0;
  const make=id=>({id,member_id:'two',nickname:'Other',body:id===10?'<img src=x onerror=alert(1)>':'Message '+id,created_at:'2026-11-28T03:00:00Z'});
- globalThis.__chatUI={createChatConnection(options){callbacks=options;options.onStatus('live');return {typing(){},stop(){stopped=true;},async older(){return {messages:Array.from({length:9},(_,i)=>make(i+1)),has_more:false};}};},async request(path,options){calls.push(JSON.parse(options.body));if(fail)throw Error('Network failed');return {...calls.at(-1),id:21,member_id:'one',created_at:'2026-11-28T03:01:00Z'};}};
+ globalThis.__chatUI={createChatConnection(options){connectionCount++;callbacks=options;options.onStatus('live');return {typing(){},stop(){stopCount++;stopped=true;},async older(){return {messages:Array.from({length:9},(_,i)=>make(i+1)),has_more:false};}};},async request(path,options){calls.push(JSON.parse(options.body));if(fail)throw Error('Network failed');return {...calls.at(-1),id:21,member_id:'one',created_at:'2026-11-28T03:01:00Z'};}};
  try{
-  for(const name of ['Portrait','ChatView']){const {descriptor}=parse(await readFile(new URL('../src/'+name+'.vue',import.meta.url),'utf8'));let code=compileScript(descriptor,{id:name,inlineTemplate:true}).content;
+  for(const name of ['Portrait','ChatView','ChatDock']){const {descriptor}=parse(await readFile(new URL('../src/'+name+'.vue',import.meta.url),'utf8'));let code=compileScript(descriptor,{id:name,inlineTemplate:true}).content;
    code=code.replace(/import\s*\{\s*request\s*\}\s*from\s*['"]\.\/api['"];?/g,"const {request}=globalThis.__chatUI;");
    code=code.replace(/import\s*\{\s*createChatConnection\s*,\s*mergeChatMessages\s*,\s*chatEnterSends\s*,?\s*\}\s*from\s*['"]\.\/chat-client\.mjs['"];?/g,"import {mergeChatMessages,chatEnterSends} from '../../src/chat-client.mjs';const {createChatConnection}=globalThis.__chatUI;");
-   code=code.replace(/from ['"]\.\/Portrait\.vue['"]/g,"from './chat-Portrait-"+process.pid+".mjs'").replace(/from ['"]\.\/([^'"]+\.mjs)['"]/g,(all,name)=>name.startsWith('chat-Portrait-')?all:"from '../../src/"+name+"'");
+   code=code.replace(/from ['"]\.\/ChatView\.vue['"]/g,"from './chat-ChatView-"+process.pid+".mjs'");
+   code=code.replace(/from ['"]\.\/Portrait\.vue['"]/g,"from './chat-Portrait-"+process.pid+".mjs'").replace(/from ['"]\.\/([^'"]+\.mjs)['"]/g,(all,name)=>name.startsWith('chat-')?all:"from '../../src/"+name+"'");
    const file=new URL('chat-'+name+'-'+process.pid+'.mjs',folder);await writeFile(file,code);files.push(file);
   }
-  const {createApp,h,nextTick}=await import('vue'),{createRouter,createMemoryHistory}=await import('vue-router'),View=(await import(files[1].href)).default;
+  const {createApp,h,nextTick,ref}=await import('vue'),{createRouter,createMemoryHistory}=await import('vue-router'),View=(await import(files[1].href)).default;
   const router=createRouter({history:createMemoryHistory(),routes:[{path:'/:pathMatch(.*)*',component:{render:()=>null}}]});await router.push('/chat');const host=document.createElement('div');document.body.append(host);
   app=createApp({render:()=>h(View,{me:{id:'one'},members:[{id:'one',nickname:'Me'},{id:'two',nickname:'Other',representative_character_id:'char'}],characters:[{id:'char',owner_id:'two',name:'Representative',image:'blob:portrait',extra:{}}]})});app.use(router);app.mount(host);
   const list=host.querySelector('.chat-messages');let scroll=0;Object.defineProperty(list,'clientHeight',{get:()=>160});Object.defineProperty(list,'scrollHeight',{get:()=>host.querySelectorAll('[data-chat-id]').length*80});Object.defineProperty(list,'scrollTop',{get:()=>scroll,set:value=>{scroll=Math.max(0,Math.min(value,list.scrollHeight-160));}});list.getBoundingClientRect=()=>({top:0,bottom:160});
@@ -30,5 +31,21 @@ test('chat UI preserves failed drafts and retries IDs, prevents IME sends, rende
   await callbacks.onMessages([{...make(21),member_id:'one'}],{kind:'live'});assert.equal(host.querySelectorAll('[data-chat-id="21"]').length,1);
   callbacks.onPresence({members:[{id:'one',nickname:'Me'},{id:'two',nickname:'Other'}],typing:['two']});await nextTick();assert.match(host.querySelector('.chat-online summary').textContent,/2명/);assert.match(host.querySelector('.chat-typing').textContent,/Other님이 입력 중/);
   viewport.height=320;viewport.dispatchEvent(new window.Event('resize'));await nextTick();assert.equal(host.querySelector('.chat-room').style.getPropertyValue('--chat-height'),'308px');
+  app.unmount();app=null;assert.equal(stopped,true);
+  const Dock=(await import(files[2].href)).default,pageTarget=ref(null),page=document.createElement('div');document.body.append(page);viewport.height=800;
+  app=createApp({render:()=>h(Dock,{me:{id:'one'},members:[],characters:[],pageTarget:pageTarget.value})});app.use(router);app.mount(host);await nextTick();await nextTick();
+  const startConnections=connectionCount,startStops=stopCount;
+  assert.equal(host.querySelector('.chat-dock-toggle').getAttribute('aria-expanded'),'false');
+  callbacks.onPresence({members:[{id:'one'},{id:'two'}],typing:[]});await nextTick();assert.match(host.querySelector('.chat-dock-toggle').textContent,/접속 2명/);
+  host.querySelector('.chat-dock-toggle').click();await nextTick();await nextTick();
+  const dockInput=host.querySelector('textarea');dockInput.value='다른 메뉴에서도 유지할 초안';dockInput.dispatchEvent(new window.Event('input',{bubbles:true}));await nextTick();
+  assert.equal(host.querySelector('.chat-room').style.getPropertyValue('--chat-height'),'436px');
+  host.querySelector('.chat-dock-toggle').click();await nextTick();assert.equal(host.querySelector('textarea'),dockInput);assert.equal(connectionCount,startConnections);assert.equal(stopCount,startStops);
+  callbacks.onPresence({members:[{id:'one'},{id:'two'},{id:'three'}],typing:[]});await nextTick();assert.match(host.querySelector('.chat-dock-toggle').textContent,/접속 3명/);
+  pageTarget.value=page;await nextTick();await nextTick();assert.equal(page.querySelector('textarea'),dockInput);assert.equal(dockInput.value,'다른 메뉴에서도 유지할 초안');assert.equal(connectionCount,startConnections);assert.equal(host.querySelector('.chat-dock').style.display,'none');
+  pageTarget.value=null;await nextTick();await nextTick();assert.equal(host.querySelector('textarea'),dockInput);assert.equal(connectionCount,startConnections);
+  host.querySelector('.chat-dock-toggle').click();await nextTick();await nextTick();assert.equal(dockInput.value,'다른 메뉴에서도 유지할 초안');
+  host.querySelector('.chat-dock-close').click();await nextTick();assert.ok(!host.querySelector('textarea'));assert.equal(stopCount,startStops+1);
+  host.querySelector('.chat-dock-launch').click();await nextTick();await nextTick();assert.equal(connectionCount,startConnections+1);assert.ok(host.querySelector('textarea'));page.remove();
  }finally{app?.unmount();for(const file of files)await unlink(file);delete globalThis.__chatUI;await window.happyDOM.abort();window.close();for(const[name,value]of previous)if(value===undefined)delete globalThis[name];else globalThis[name]=value;}
 });

@@ -6,7 +6,7 @@
     :style="{ '--chat-height': height + 'px' }"
     aria-label="모두의 잡담방"
   >
-    <header class="chat-heading">
+    <header v-if="!floating" class="chat-heading">
       <div>
         <h2>잡담</h2>
         <p class="muted">모든 회원이 함께 사용하는 대화방</p>
@@ -141,7 +141,7 @@
   </section>
 </template>
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import { request } from "./api";
 import {
   createChatConnection,
@@ -149,7 +149,8 @@ import {
   chatEnterSends,
 } from "./chat-client.mjs";
 import Portrait from "./Portrait.vue";
-const props = defineProps({ me: Object, members: Array, characters: Array });
+const props = defineProps({ me: Object, members: Array, characters: Array, floating: Boolean, visible: {type:Boolean,default:true} });
+const emit=defineEmits(["state"]);
 const root = ref(null),
   list = ref(null),
   input = ref(null),
@@ -339,6 +340,7 @@ async function send() {
 function measure() {
   if (!root.value) return;
   const viewport = window.visualViewport;
+  if(props.floating){height.value=Math.max(180,Math.min(436,(viewport?.height||window.innerHeight)-84));if(pinned)nextTick(jumpLatest);return;}
   height.value = Math.max(
     180,
     (viewport?.height || window.innerHeight) +
@@ -348,6 +350,8 @@ function measure() {
   );
   if (pinned) nextTick(jumpLatest);
 }
+watch([online,status],()=>emit("state",{count:online.value.length,status:status.value}),{immediate:true});
+watch(()=>[props.floating,props.visible],async()=>{if(!props.visible)connection?.typing(false);await nextTick();if(props.visible)measure();});
 onMounted(() => {
   measure();
   window.addEventListener("resize", measure);
