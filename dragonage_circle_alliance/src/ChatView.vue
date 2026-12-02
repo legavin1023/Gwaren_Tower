@@ -151,7 +151,7 @@ import {
 import Portrait from "./Portrait.vue";
 import {getChatDraft,saveChatDraft} from "./chat-draft.mjs";
 const props = defineProps({ me: Object, members: Array, characters: Array, floating: Boolean, visible: {type:Boolean,default:true} });
-const emit=defineEmits(["state"]);
+const emit=defineEmits(["state","incoming"]);
 const savedDraft=getChatDraft(props.me.id);
 const root = ref(null),
   list = ref(null),
@@ -243,6 +243,10 @@ async function receive(rows, meta = {}) {
     added = rows.filter((row) => !old.has(row.id)),
     shouldPin = meta.kind === "initial" || pinned;
   messages.value = mergeChatMessages(messages.value, rows);
+  if(["live","recover"].includes(meta.kind) && (!props.visible || document.visibilityState==='hidden')){
+    const incoming=added.filter(row=>row.member_id!==props.me.id);
+    if(incoming.length){const last=incoming.at(-1);emit('incoming',{count:incoming.length,nickname:memberName(last),body:last.body});}
+  }
   if (meta.kind === "initial") {
     loading.value = false;
     hasMore.value = meta.hasMore;

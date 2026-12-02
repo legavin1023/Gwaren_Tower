@@ -44,3 +44,17 @@
 }
 
 .side-nav .nav-chat-presence { display: inline-block; margin-left: 8px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 10px; color: inherit; font-size: 10px; line-height: 1.5; white-space: nowrap; opacity: .85; }
+
+.app-shell .chat-dock { overflow: visible; }
+.chat-dock-heading { border-radius: 8px 8px 0 0; }
+.chat-dock-body { border-radius: 0 0 8px 8px; overflow: hidden; }
+.chat-unread { display: inline-flex; align-items: center; justify-content: center; min-width: 21px; padding: 1px 5px; border-radius: 12px; background: #9a3038; color: #fff; font-size: 11px; line-height: 1.6; }
+.chat-dock-notice { position: absolute; bottom: calc(100% + 8px); right: 0; width: 100%; display: flex; align-items: flex-start; gap: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 4px 18px #0003; color: var(--ink); }
+.chat-dock .chat-notice-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 12px; margin: 0; border: 0; background: transparent; color: inherit; text-align: left; }
+.chat-notice-open strong { font-size: 13px; }.chat-notice-open span { font-size: 12px; overflow-wrap: anywhere; line-height: 1.5; }.chat-notice-open small { color: var(--muted); font-size: 10px; }
+.chat-dock .chat-notice-dismiss { flex: 0 0 32px; min-height: 32px; padding: 4px; border: 0; background: transparent; color: var(--muted); font-size: 20px; margin: 0; }
+
+.chat-toast { position: fixed; top: max(72px, env(safe-area-inset-top,0px)); right: max(20px,env(safe-area-inset-right,0px)); bottom: auto; width: 340px; max-width: calc(100vw - 24px); display: flex; align-items: flex-start; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--panel); color: var(--ink); box-shadow: 0 6px 24px #0003; z-index: 10010; animation: chat-toast-enter .16s ease-out; }
+@keyframes chat-toast-enter { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@media(prefers-reduced-motion:reduce) { .chat-toast { animation: none; } }
+@media(max-width:600px) { .chat-toast { top: max(64px,env(safe-area-inset-top,0px)); right: 12px; } }
