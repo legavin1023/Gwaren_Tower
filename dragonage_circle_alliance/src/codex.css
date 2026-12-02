@@ -2155,3 +2155,7 @@ textarea::-webkit-scrollbar {
   .rp-page .rp-message-meta > .bookmark-control { margin-inline-start: 0; }
   .bookmark-page .bookmark-row-title { font-size: 15px; }
 }
+
+.post-comment-count { display: inline-block; margin-left: 8px; font-family: var(--font-body); font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; vertical-align: middle; }
+.story-row-tags { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; font-size: 12px; overflow-wrap: anywhere; }
+@media(max-width:768px) { .desktop-post-tags { display: none; } }

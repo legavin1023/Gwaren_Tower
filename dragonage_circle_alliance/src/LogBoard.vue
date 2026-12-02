@@ -12,10 +12,10 @@
    <article v-for="post in rows" :key="post.id" :class="view==='images' ? 'card post-row art-post-card' : 'log-text-row'">
     <ImageSlider v-if="view==='images'" :items="attachments(post.id)" :label="post.title" compact :to="'/board/art/'+post.id" />
     <router-link :to="'/board/art/'+post.id" :class="view==='images' ? 'post-list-summary log-image-summary' : 'log-text-link'">
-     <h3 class="log-row-title">{{ post.title }} <small v-if="attachments(post.id).length" class="log-attachment-count" :aria-label="'첨부 이미지 '+attachments(post.id).length+'장'">[{{ attachments(post.id).length }}장]</small></h3>
+     <h3 class="log-row-title">{{ post.title }} <small v-if="attachments(post.id).length" class="log-attachment-count" :aria-label="'첨부 이미지 '+attachments(post.id).length+'장'">[{{ attachments(post.id).length }}장]</small><small class="post-comment-count" :aria-label="'댓글 '+(commentCounts.get(post.id)||0)+'개'">댓글 {{ commentCounts.get(post.id)||0 }}</small></h3>
      <span class="log-row-author character-themed character-name" :style="characterTheme(byId(post.character_id))">{{ byId(post.character_id)?.name || owner(post.owner_id) }}</span>
      <time class="log-row-date" :datetime="post.created_at">{{ date(post.created_at) }}</time>
-     <span v-if="post.character_ids?.length" class="log-row-tags" aria-label="태그한 캐릭터"><span v-for="id in post.character_ids" :key="id" class="character-themed character-name" :style="characterTheme(byId(id))">@{{ byId(id)?.name || '삭제된 캐릭터' }}</span></span>
+     <span v-if="view==='text' && post.character_ids?.length" class="log-row-tags desktop-post-tags" aria-label="태그한 캐릭터"><span v-for="id in post.character_ids" :key="id" class="character-themed character-name" :style="characterTheme(byId(id))">@{{ byId(id)?.name || '삭제된 캐릭터' }}</span></span>
     </router-link>
    </article>
   </div>
@@ -23,10 +23,12 @@
 </template>
 <script setup>
 import {ref,computed} from 'vue';
+import {postCommentCounts} from './post-comment-counts.mjs';
 import ImageSlider from './ImageSlider.vue';
 import {characterTheme} from './character-theme.mjs';
-const props=defineProps({posts:{type:Array,default:()=>[]},media:{type:Array,default:()=>[]},characters:{type:Array,default:()=>[]},members:{type:Array,default:()=>[]}});
+const props=defineProps({posts:{type:Array,default:()=>[]},comments:{type:Array,default:()=>[]},media:{type:Array,default:()=>[]},characters:{type:Array,default:()=>[]},members:{type:Array,default:()=>[]}});
 defineEmits(['create']);
+const commentCounts=computed(()=>postCommentCounts(props.comments));
 const key='circle-log-view';
 function initialView(){try{return localStorage.getItem(key)==='text'?'text':'images';}catch{return 'images';}}
 const view=ref(initialView());

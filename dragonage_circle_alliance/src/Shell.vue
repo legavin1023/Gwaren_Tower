@@ -797,6 +797,7 @@
             <LogBoard
               v-if="category === 'art'"
               :posts="posts"
+              :comments="comments"
               :media="media"
               :characters="characters"
               :members="members"
@@ -814,11 +815,12 @@
               >
                 <div class="post-list-summary">
                   <div>
-                    <h3>{{ p.title }}</h3>
+                    <h3>{{ p.title }}<small v-if="category==='story'" class="post-comment-count" :aria-label="'댓글 '+(boardCommentCounts.get(p.id)||0)+'개'">댓글 {{ boardCommentCounts.get(p.id)||0 }}</small></h3>
                     <span class="muted"
                       >{{ name(p.character_id) || owner(p.owner_id) }} ·
                       {{ date(p.created_at) }}</span
                     >
+                    <div v-if="category==='story' && p.character_ids?.length" class="story-row-tags desktop-post-tags" aria-label="태그한 캐릭터"><span v-for="id in [...new Set(p.character_ids)]" :key="id" class="character-themed character-name" :style="characterTheme(byId(id))">@{{ name(id) || '삭제된 캐릭터' }}</span></div>
                   </div>
                   <span aria-hidden="true">↗</span>
                 </div>
@@ -1515,6 +1517,8 @@ import { characterTheme, portraitColor } from "./character-theme.mjs";
 import AccountControls from "./AccountControls.vue";
 import ImageSlider from "./ImageSlider.vue";
 import LogBoard from "./LogBoard.vue";
+import {postCommentCounts} from "./post-comment-counts.mjs";
+const boardCommentCounts=computed(()=>postCommentCounts(comments.value));
 import { canEditRelationship } from "./relationship-archive.mjs";
 const chatPresence=ref({count:0,status:"connecting"});
 const ChatDock = defineAsyncComponent(() => import("./ChatDock.vue"));
