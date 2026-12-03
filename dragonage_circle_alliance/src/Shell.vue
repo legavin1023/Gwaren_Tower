@@ -44,7 +44,18 @@
           :to="item.path"
           class="nav-item"
           @click="navigationOpen = false"
-          ><CodexIcon :name="item.icon" /><span>{{ item.label }}<small v-if="item.path==='/chat'" class="nav-chat-presence" role="status">{{ chatPresence.status==='live' ? chatPresence.count+'명' : '접속 확인 중' }}</small></span
+          ><CodexIcon :name="item.icon" /><span
+            >{{ item.label
+            }}<small
+              v-if="item.path === '/chat'"
+              class="nav-chat-presence"
+              role="status"
+              >{{
+                chatPresence.status === "live"
+                  ? chatPresence.count + "명"
+                  : "접속 확인 중"
+              }}</small
+            ></span
           ><small class="nav-index" aria-hidden="true">{{
             ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][index]
           }}</small></router-link
@@ -180,32 +191,32 @@
               <h2>마탑의 사람들</h2>
             </div>
             <div class="character-directory-actions">
-            <input
-              v-model="search"
-              class="form-input character-directory-search"
-              placeholder="이름 검색"
-              aria-label="캐릭터 검색"
-            />
-            <select
-              v-model="faction"
-              class="form-input character-directory-affiliation"
-              aria-label="소속"
-            >
-              <option value="">모든 소속</option>
-              <option
-                v-for="option in affiliationOptions"
-                :key="option.value"
-                :value="option.value"
+              <input
+                v-model="search"
+                class="form-input character-directory-search"
+                placeholder="이름 검색"
+                aria-label="캐릭터 검색"
+              />
+              <select
+                v-model="faction"
+                class="form-input character-directory-affiliation"
+                aria-label="소속"
               >
-                {{ option.label }}
-              </option>
-            </select>
-            <button
-              class="primary-button character-directory-create"
-              @click="editCharacter()"
-            >
-              ＋ 캐릭터 등록
-            </button>
+                <option value="">모든 소속</option>
+                <option
+                  v-for="option in affiliationOptions"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+              <button
+                class="primary-button character-directory-create"
+                @click="editCharacter()"
+              >
+                ＋ 캐릭터 등록
+              </button>
             </div>
           </div>
           <div class="characters-grid">
@@ -354,7 +365,12 @@
                     </p>
                   </template>
                 </template>
-                <ActivityRecords v-else :character-id="character.id" :characters="characters" :version="activityVersion + roleplayVersion" />
+                <ActivityRecords
+                  v-else
+                  :character-id="character.id"
+                  :characters="characters"
+                  :version="activityVersion + roleplayVersion"
+                />
               </section>
               <section class="card">
                 <div class="affection-profile-heading">
@@ -390,7 +406,16 @@
                   </option></select
                 ><template v-if="affSource"
                   ><p>{{ name(affSource) }} → {{ character.name }}</p>
-                  <p class="aff-value">{{ affValue > 0 ? "프랜들리" : affValue < 0 ? "라이벌리" : "중립" }} · {{ affValue > 0 ? "+" : "" }}{{ affValue }}</p>
+                  <p class="aff-value">
+                    {{
+                      affValue > 0
+                        ? "프랜들리"
+                        : affValue < 0
+                        ? "라이벌리"
+                        : "중립"
+                    }}
+                    · {{ affValue > 0 ? "+" : "" }}{{ affValue }}
+                  </p>
                   <input
                     v-model.number="affValue"
                     type="range"
@@ -399,7 +424,12 @@
                     step="5"
                     class="aff-range"
                     aria-label="호감도"
-                  /><p class="muted affection-range-labels"><span>라이벌리 -100</span><span>중립 0</span><span>프랜들리 +100</span></p><textarea
+                  />
+                  <p class="muted affection-range-labels">
+                    <span>라이벌리 -100</span><span>중립 0</span
+                    ><span>프랜들리 +100</span>
+                  </p>
+                  <textarea
                     v-model="affNote"
                     class="form-textarea"
                     placeholder="짧은 감정 설명 (선택)"
@@ -466,7 +496,14 @@
                       거절
                     </button>
                   </div>
-<button v-if="canEditRelationship(viewMe,r,characters)" type="button" class="outline-button relation-edit-button" @click="editRelation(r)">관계 수정</button>
+                  <button
+                    v-if="canEditRelationship(viewMe, r, characters)"
+                    type="button"
+                    class="outline-button relation-edit-button"
+                    @click="editRelation(r)"
+                  >
+                    관계 수정
+                  </button>
                 </article>
                 <h3>이미지 갤러리</h3>
                 <button
@@ -509,8 +546,18 @@
             삭제되었거나 존재하지 않는 캐릭터입니다.
           </p></template
         >
-        <ActivityRecords v-else-if="route.path === '/bookmarks'" bookmarks :version="activityVersion + roleplayVersion" />
-        <ChatView v-else-if="route.path === '/chat'" :me="viewMe" :members="members" :characters="characters" @state="chatPresence=$event" />
+        <ActivityRecords
+          v-else-if="route.path === '/bookmarks'"
+          bookmarks
+          :version="activityVersion + roleplayVersion"
+        />
+        <ChatView
+          v-else-if="route.path === '/chat'"
+          :me="viewMe"
+          :members="members"
+          :characters="characters"
+          @state="chatPresence = $event"
+        />
         <RoleplayView
           v-else-if="route.path.startsWith('/roleplay')"
           :me="viewMe"
@@ -541,8 +588,7 @@
           @create="createPairPost"
           @edit="editRelation"
         />
-        <template v-else-if="route.path === '/relationships'"
-          >
+        <template v-else-if="route.path === '/relationships'">
           <div class="toolbar relationship-controls">
             <select v-model="focus" class="form-input" aria-label="중심 캐릭터">
               <option value="">전체 캐릭터</option>
@@ -633,7 +679,14 @@
                 class="outline-button"
                 >두 캐릭터의 관계 페이지 ↗</router-link
               >
-<button v-if="canEditRelationship(viewMe,r,characters)" type="button" class="outline-button relation-edit-button" @click="editRelation(r)">관계 수정</button>
+              <button
+                v-if="canEditRelationship(viewMe, r, characters)"
+                type="button"
+                class="outline-button relation-edit-button"
+                @click="editRelation(r)"
+              >
+                관계 수정
+              </button>
             </article>
             <p v-if="!filteredRelations.length" class="empty-state">
               표시할 승인된 관계가 없습니다.
@@ -752,19 +805,30 @@
                 :can-delete="own"
                 @remove="(id) => (deleteTarget = { table: 'media', id })"
               />
-              <div v-if="own(post) || ['art','story'].includes(post.category)" class="toolbar post-detail-actions">
-                <BookmarkButton v-if="['art','story'].includes(post.category)" type="post" :target-id="post.id" :version="activityVersion" />
+              <div
+                v-if="own(post) || ['art', 'story'].includes(post.category)"
+                class="toolbar post-detail-actions"
+              >
+                <BookmarkButton
+                  v-if="['art', 'story'].includes(post.category)"
+                  type="post"
+                  :target-id="post.id"
+                  :version="activityVersion"
+                />
                 <template v-if="own(post)">
-                <button class="outline-button" @click="editPost(post)">
-                  글 수정</button
-                ><button class="outline-button" @click="openMedia('', post.id)">
-                  이미지 첨부</button
-                ><button
-                  class="secondary-button"
-                  @click="deleteTarget = { table: 'posts', id: post.id }"
-                >
-                  삭제
-                </button>
+                  <button class="outline-button" @click="editPost(post)">
+                    글 수정</button
+                  ><button
+                    class="outline-button"
+                    @click="openMedia('', post.id)"
+                  >
+                    이미지 첨부</button
+                  ><button
+                    class="secondary-button"
+                    @click="deleteTarget = { table: 'posts', id: post.id }"
+                  >
+                    삭제
+                  </button>
                 </template>
               </div>
             </article>
@@ -815,12 +879,34 @@
               >
                 <div class="post-list-summary">
                   <div>
-                    <h3>{{ p.title }}<small v-if="category==='story'" class="post-comment-count" :aria-label="'댓글 '+(boardCommentCounts.get(p.id)||0)+'개'">댓글 {{ boardCommentCounts.get(p.id)||0 }}</small></h3>
+                    <h3>
+                      {{ p.title
+                      }}<small
+                        v-if="category === 'story'"
+                        class="post-comment-count"
+                        :aria-label="
+                          '댓글 ' + (boardCommentCounts.get(p.id) || 0) + '개'
+                        "
+                        >댓글 {{ boardCommentCounts.get(p.id) || 0 }}</small
+                      >
+                    </h3>
                     <span class="muted"
                       >{{ name(p.character_id) || owner(p.owner_id) }} ·
                       {{ date(p.created_at) }}</span
                     >
-                    <div v-if="category==='story' && p.character_ids?.length" class="story-row-tags desktop-post-tags" aria-label="태그한 캐릭터"><span v-for="id in [...new Set(p.character_ids)]" :key="id" class="character-themed character-name" :style="characterTheme(byId(id))">@{{ name(id) || '삭제된 캐릭터' }}</span></div>
+                    <div
+                      v-if="category === 'story' && p.character_ids?.length"
+                      class="story-row-tags desktop-post-tags"
+                      aria-label="태그한 캐릭터"
+                    >
+                      <span
+                        v-for="id in [...new Set(p.character_ids)]"
+                        :key="id"
+                        class="character-themed character-name"
+                        :style="characterTheme(byId(id))"
+                        >@{{ name(id) || "삭제된 캐릭터" }}</span
+                      >
+                    </div>
                   </div>
                   <span aria-hidden="true">↗</span>
                 </div>
@@ -954,7 +1040,10 @@
                 관계도와 목록에 표시됩니다.
               </dd>
               <dt><router-link to="/chat">잡담</router-link></dt>
-              <dd>모든 회원이 함께 대화합니다. 접속 중인 회원과 입력 중 상태를 확인하고, 이전 대화를 다시 읽을 수 있습니다.</dd>
+              <dd>
+                모든 회원이 함께 대화합니다. 접속 중인 회원과 입력 중 상태를
+                확인하고, 이전 대화를 다시 읽을 수 있습니다.
+              </dd>
               <dt><router-link to="/board/story">▤ 썰 게시판</router-link></dt>
               <dd>
                 캐릭터의 이야기와 썰을 나눕니다. 여러 캐릭터를 태그하고 댓글로
@@ -1111,7 +1200,14 @@
         <p v-else class="empty-state">페이지를 찾을 수 없습니다.</p>
       </main>
     </div>
-    <ChatDock :key="me.id" :me="viewMe" :members="members" :characters="characters" :page-open="route.path === '/chat'" @state="chatPresence=$event" />
+    <ChatDock
+      :key="me.id"
+      :me="viewMe"
+      :members="members"
+      :characters="characters"
+      :page-open="route.path === '/chat'"
+      @state="chatPresence = $event"
+    />
   </div>
   <div v-if="modal" class="modal-overlay">
     <section
@@ -1229,7 +1325,8 @@
           </template>
           <template v-if="modal === 'relationship'"
             ><label
-              >{{ draft.id ? '관계의 시작 캐릭터' : '내 캐릭터' }}<select
+              >{{ draft.id ? "관계의 시작 캐릭터" : "내 캐릭터"
+              }}<select
                 v-model="draft.source_id"
                 :disabled="!!draft.id"
                 class="form-input"
@@ -1268,18 +1365,7 @@
                 class="form-input"
                 required
                 maxlength="160" /></label
-            ><label
-              >관계 유형<select
-                v-model="draft.kind"
-                class="form-input"
-                aria-label="관계 유형"
-                required
-              >
-                <option value="" disabled>관계 유형 선택</option>
-                <option v-if="draft.kind && !relationshipKindOptions.includes(draft.kind)" :value="draft.kind">{{ draft.kind }} (기존 유형)</option>
-                <option v-for="kind in relationshipKindOptions" :key="kind" :value="kind">{{ kind }}</option>
-              </select></label
-            ><label
+            ><RelationshipKindField v-model="draft.kind" /><label
               >관계 설명<textarea
                 v-model="draft.description"
                 class="form-textarea"
@@ -1296,7 +1382,7 @@
           >
           <template v-if="modal === 'post'">
             <section
-              v-if="['art','story'].includes(draft.category)"
+              v-if="['art', 'story'].includes(draft.category)"
               class="post-attachments"
               aria-label="이미지 첨부"
             >
@@ -1318,8 +1404,19 @@
                   class="post-image-slot"
                 >
                   <template v-if="slot">
-                    <GuardedImage :path="slot.path" :image="slot.preview || slot.image" :warning="slot.warning || 'normal'" :warning-text="slot.warning_text" :alt="slot.name || slot.caption || '첨부 이미지'" />
-                    <ImageWarningFields :model-value="slot" @update:model-value="value=>updatePostWarning(slot,value)" />
+                    <GuardedImage
+                      :path="slot.path"
+                      :image="slot.preview || slot.image"
+                      :warning="slot.warning || 'normal'"
+                      :warning-text="slot.warning_text"
+                      :alt="slot.name || slot.caption || '첨부 이미지'"
+                    />
+                    <ImageWarningFields
+                      :model-value="slot"
+                      @update:model-value="
+                        (value) => updatePostWarning(slot, value)
+                      "
+                    />
                     <span>{{ index + 1 }}</span>
                     <button
                       type="button"
@@ -1466,10 +1563,10 @@ import {
   defineAsyncComponent,
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import ActivityRecords from './ActivityRecords.vue';
-import BookmarkButton from './BookmarkButton.vue';
-import ImageWarningFields from './ImageWarningFields.vue';
-import GuardedImage from './GuardedImage.vue';
+import ActivityRecords from "./ActivityRecords.vue";
+import BookmarkButton from "./BookmarkButton.vue";
+import ImageWarningFields from "./ImageWarningFields.vue";
+import GuardedImage from "./GuardedImage.vue";
 import { request, save, remove, upload, imageBlob, exportAll } from "./api";
 import {
   accountRole,
@@ -1504,14 +1601,14 @@ import { characterTheme, portraitColor } from "./character-theme.mjs";
 import AccountControls from "./AccountControls.vue";
 import ImageSlider from "./ImageSlider.vue";
 import LogBoard from "./LogBoard.vue";
-import {postCommentCounts} from "./post-comment-counts.mjs";
-const boardCommentCounts=computed(()=>postCommentCounts(comments.value));
+import { postCommentCounts } from "./post-comment-counts.mjs";
+const boardCommentCounts = computed(() => postCommentCounts(comments.value));
 import { canEditRelationship } from "./relationship-archive.mjs";
-const chatPresence=ref({count:0,status:"connecting"});
-const relationshipKindOptions=["친구","연인","가족","동료","사제","라이벌","적대","일방적 감정","사용자 지정"];
+const chatPresence = ref({ count: 0, status: "connecting" });
 const ChatDock = defineAsyncComponent(() => import("./ChatDock.vue"));
 const ChatView = defineAsyncComponent(() => import("./ChatView.vue"));
 import AffectionList from "./AffectionList.vue";
+import RelationshipKindField from "./RelationshipKindField.vue";
 import NotificationCenter from "./NotificationCenter.vue";
 import { notificationPath } from "./notificationRoutes.mjs";
 import { validateAttachments } from "./image.mjs";
@@ -1843,7 +1940,9 @@ async function refreshOnce() {
     ...new Set(
       [
         ...data.characters.map((c) => c.image_path),
-        ...data.media.filter(m=>!m.warning||m.warning==='normal').map((m) => m.path),
+        ...data.media
+          .filter((m) => !m.warning || m.warning === "normal")
+          .map((m) => m.path),
       ].filter(Boolean),
     ),
   ];
@@ -1859,7 +1958,10 @@ async function refreshOnce() {
     ...c,
     image: images[c.image_path] || "",
   }));
-  media.value = data.media.map((m) => ({ ...m, image: (!m.warning || m.warning === "normal") ? images[m.path] || "" : "" }));
+  media.value = data.media.map((m) => ({
+    ...m,
+    image: !m.warning || m.warning === "normal" ? images[m.path] || "" : "",
+  }));
   members.value = data.members;
   const currentMember = data.members.find((member) => member.id === memberId);
   if (currentMember)
@@ -1911,7 +2013,10 @@ function editCharacter(c) {
   modal.value = "character";
 }
 function editRelation(r, target = "") {
-  if (r && !canEditRelationship(viewMe.value, r, characters.value)) { error.value = "관계 당사자와 관리자만 수정할 수 있습니다."; return; }
+  if (r && !canEditRelationship(viewMe.value, r, characters.value)) {
+    error.value = "관계 당사자와 관리자만 수정할 수 있습니다.";
+    return;
+  }
   draft.value = r
     ? { ...r }
     : {
@@ -1938,7 +2043,9 @@ function editPost(p) {
   file.value = null;
   clearPostPreviews();
   removedPostImages.value = [];
-  postWarningEdits.value = Object.fromEntries(media.value.filter(m=>m.post_id===p?.id).map(m=>[m.id,{...m}]));
+  postWarningEdits.value = Object.fromEntries(
+    media.value.filter((m) => m.post_id === p?.id).map((m) => [m.id, { ...m }]),
+  );
   modal.value = "post";
   error.value = "";
 }
@@ -1953,7 +2060,10 @@ function openMedia(characterId = "", postId = "") {
   error.value = "";
 }
 const existingPostImages = computed(() =>
-  Object.values(postWarningEdits.value).filter(m=>m.post_id===draft.value.id&&!removedPostImages.value.includes(m.id)),
+  Object.values(postWarningEdits.value).filter(
+    (m) =>
+      m.post_id === draft.value.id && !removedPostImages.value.includes(m.id),
+  ),
 );
 const postImageCount = computed(
   () => existingPostImages.value.length + postFiles.value.length,
@@ -2010,7 +2120,10 @@ function clearPostPreviews() {
   postFiles.value.forEach((item) => URL.revokeObjectURL(item.preview));
   postFiles.value = [];
 }
-function updatePostWarning(slot,value) { if(slot.file)Object.assign(slot,value);else postWarningEdits.value[slot.id]=value; }
+function updatePostWarning(slot, value) {
+  if (slot.file) Object.assign(slot, value);
+  else postWarningEdits.value[slot.id] = value;
+}
 function removePostImage(slot) {
   if (slot.file) {
     const index = postFiles.value.indexOf(slot);
@@ -2030,7 +2143,8 @@ function selectPostImages(event) {
       ...files.map((file) => ({
         file,
         name: file.name,
-        warning: "normal", warning_text: "",
+        warning: "normal",
+        warning_text: "",
         preview: URL.createObjectURL(file),
       })),
     );
@@ -2087,7 +2201,10 @@ async function submitDraft() {
         path: image.path,
         caption: image.caption,
       });
-      const preview = (!attached.warning || attached.warning === "normal") ? await imageBlob(attached.path).catch(() => "") : "";
+      const preview =
+        !attached.warning || attached.warning === "normal"
+          ? await imageBlob(attached.path).catch(() => "")
+          : "";
       if (preview) urls.push(preview);
       media.value.push({ ...attached, image: preview });
       URL.revokeObjectURL(image.image);
@@ -2103,11 +2220,21 @@ async function submitDraft() {
         (id) => id !== imageId,
       );
     }
-    for(const attachment of existingPostImages.value) {
-      const original=media.value.find(m=>m.id===attachment.id);
-      if(original && (attachment.warning!==original.warning || attachment.warning_text!==original.warning_text)) {
-        const updated=await save('media',{id:attachment.id,revision:attachment.revision,warning:attachment.warning||'normal',warning_text:attachment.warning_text||''});
-        Object.assign(attachment,updated);Object.assign(original,updated);
+    for (const attachment of existingPostImages.value) {
+      const original = media.value.find((m) => m.id === attachment.id);
+      if (
+        original &&
+        (attachment.warning !== original.warning ||
+          attachment.warning_text !== original.warning_text)
+      ) {
+        const updated = await save("media", {
+          id: attachment.id,
+          revision: attachment.revision,
+          warning: attachment.warning || "normal",
+          warning_text: attachment.warning_text || "",
+        });
+        Object.assign(attachment, updated);
+        Object.assign(original, updated);
       }
     }
     while (postFiles.value.length) {
@@ -2117,9 +2244,13 @@ async function submitDraft() {
         post_id: saved.id,
         path: attachment.path,
         caption: attachment.name,
-        warning: attachment.warning || "normal", warning_text: attachment.warning_text || "",
+        warning: attachment.warning || "normal",
+        warning_text: attachment.warning_text || "",
       });
-      const preview = (!attached.warning || attached.warning === "normal") ? await imageBlob(attached.path).catch(() => "") : "";
+      const preview =
+        !attached.warning || attached.warning === "normal"
+          ? await imageBlob(attached.path).catch(() => "")
+          : "";
       if (preview) urls.push(preview);
       media.value.push({ ...attached, image: preview });
       URL.revokeObjectURL(attachment.preview);
@@ -2129,8 +2260,17 @@ async function submitDraft() {
   modal.value = "";
   await refresh();
   if (table === "relationships") {
-    if (saved.status === "pending" && route.path.startsWith("/relationships/")) { await router.push("/relationships"); await nextTick(); }
-    message.value = saved.status === "pending" ? "관계 내용을 저장했습니다. 내 관계 제안 및 관리에서 승인 상태를 확인하세요." : "관계 내용을 저장했습니다.";
+    if (
+      saved.status === "pending" &&
+      route.path.startsWith("/relationships/")
+    ) {
+      await router.push("/relationships");
+      await nextTick();
+    }
+    message.value =
+      saved.status === "pending"
+        ? "관계 내용을 저장했습니다. 내 관계 제안 및 관리에서 승인 상태를 확인하세요."
+        : "관계 내용을 저장했습니다.";
   }
   if (table === "characters") router.push("/characters/" + saved.id);
   if (table === "posts")
@@ -2139,9 +2279,13 @@ async function submitDraft() {
 async function submitAffectionEdit(data, done) {
   try {
     const saved = await save("affection", data);
-    affection.value = affection.value.map(row => row.id === saved.id ? saved : row);
+    affection.value = affection.value.map((row) =>
+      row.id === saved.id ? saved : row,
+    );
     done(true);
-  } catch (e) { done(false, e.message); }
+  } catch (e) {
+    done(false, e.message);
+  }
 }
 async function saveAffection() {
   const existing = affection.value.find(
