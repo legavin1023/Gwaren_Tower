@@ -1269,29 +1269,16 @@
                 required
                 maxlength="160" /></label
             ><label
-              >관계 유형<input
+              >관계 유형<select
                 v-model="draft.kind"
                 class="form-input"
-                list="kinds"
+                aria-label="관계 유형"
                 required
-              /><datalist id="kinds">
-                <option
-                  v-for="k in [
-                    '친구',
-                    '연인',
-                    '가족',
-                    '동료',
-                    '사제',
-                    '라이벌',
-                    '적대',
-                    '일방적 감정',
-                    '사용자 지정',
-                  ]"
-                  :key="k"
-                >
-                  {{ k }}
-                </option>
-              </datalist></label
+              >
+                <option value="" disabled>관계 유형 선택</option>
+                <option v-if="draft.kind && !relationshipKindOptions.includes(draft.kind)" :value="draft.kind">{{ draft.kind }} (기존 유형)</option>
+                <option v-for="kind in relationshipKindOptions" :key="kind" :value="kind">{{ kind }}</option>
+              </select></label
             ><label
               >관계 설명<textarea
                 v-model="draft.description"
@@ -1521,6 +1508,7 @@ import {postCommentCounts} from "./post-comment-counts.mjs";
 const boardCommentCounts=computed(()=>postCommentCounts(comments.value));
 import { canEditRelationship } from "./relationship-archive.mjs";
 const chatPresence=ref({count:0,status:"connecting"});
+const relationshipKindOptions=["친구","연인","가족","동료","사제","라이벌","적대","일방적 감정","사용자 지정"];
 const ChatDock = defineAsyncComponent(() => import("./ChatDock.vue"));
 const ChatView = defineAsyncComponent(() => import("./ChatView.vue"));
 import AffectionList from "./AffectionList.vue";
