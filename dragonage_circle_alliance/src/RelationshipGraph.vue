@@ -116,7 +116,7 @@ function theme() {
       style: {
         label: "data(label)",
         width: 2,
-        "line-color": color("--graph-edge"),
+        "line-color": "data(relationshipColor)",
         "curve-style": "bezier",
         "text-rotation": "autorotate",
         "text-background-color": color("--field"),
@@ -130,7 +130,7 @@ function theme() {
       selector: "edge[?directed]",
       style: {
         "target-arrow-shape": "triangle",
-        "target-arrow-color": color("--graph-edge"),
+        "target-arrow-color": "data(relationshipColor)",
       },
     },
     { selector: ".faded", style: { opacity: 0.15 } },

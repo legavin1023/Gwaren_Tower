@@ -38,7 +38,7 @@ test('image covers never request or render originals until reveal, reset per att
   assert.equal(calls.length,galleryStart);assert.equal(host.querySelectorAll('img').length,1);assert.ok(host.querySelector('.image-cover'));
   host.querySelector('.image-cover').click();await flush();assert.equal(host.querySelectorAll('img').length,2);assert.equal(calls.length,galleryStart+1);
   // The parent data refresh excludes covered attachments, including after an image is reclassified.
-  const shell=await readFile(new URL('../src/Shell.vue',import.meta.url),'utf8');assert.match(shell,/data\.media\.filter\(m=>!m\.warning\|\|m\.warning==='normal'\)/);
+  const shell=await readFile(new URL('../src/Shell.vue',import.meta.url),'utf8');assert.match(shell,/data\.media\s*\.filter\(\s*\(?m\)?\s*=>\s*!m\.warning\s*\|\|\s*m\.warning\s*===\s*['"]normal['"]\s*\)/);
   const view=await readFile(new URL('../src/RoleplayView.vue',import.meta.url),'utf8');assert.ok(!view.includes('watch(visibleImagePaths'));assert.ok(!view.includes('setInterval('));
  }finally{
   app?.unmount();for(const file of new Set(files.map(file=>file.href)))await unlink(new URL(file));URL.revokeObjectURL=revoke;delete globalThis.__componentApi;

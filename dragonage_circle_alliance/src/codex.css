@@ -2159,3 +2159,12 @@ textarea::-webkit-scrollbar {
 .post-comment-count { display: inline-block; margin-left: 8px; font-family: var(--font-body); font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; vertical-align: middle; }
 .story-row-tags { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; font-size: 12px; overflow-wrap: anywhere; }
 @media(max-width:768px) { .desktop-post-tags { display: none; } }
+
+.relationship-kind-field .relationship-custom-input { display: block; width: 220px; max-width: 100%; }
+.relationship-color-options { display: flex; gap: 12px; flex-wrap: wrap; border: 0; margin: 8px 0; padding: 0; }
+.relationship-color-options legend { font-size: 12px; margin-bottom: 5px; }
+.relationship-color-options label { display: inline-flex; align-items: center; gap: 5px; margin: 0; cursor: pointer; }
+.relationship-color-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--relationship-color); }
+.relation-row[style*="--relationship-color"],.pair-setting[style*="--relationship-color"] { border-left: 3px solid var(--relationship-color); padding-left: 12px; }
+.relationship-name,.relationship-kind-badge { color: var(--relationship-color); }
+.relationship-kind-badge { display: inline-block; padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 12px; }

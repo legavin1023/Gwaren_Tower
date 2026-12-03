@@ -454,7 +454,7 @@
                 <article
                   v-for="r in characterRelations"
                   :key="r.id"
-                  class="relation-row"
+                  class="relation-row" :style="relationshipStyle(r)"
                 >
                   <router-link
                     :to="
@@ -468,7 +468,7 @@
                           : r.source_id,
                       )
                     }}</router-link
-                  ><b>{{ r.name }}</b
+                  ><b class="relationship-name">{{ r.name }}</b
                   ><span class="badge">{{ statusLabel(r.status) }}</span>
                   <p class="prose">{{ r.description }}</p>
                   <router-link
@@ -656,7 +656,7 @@
             <article
               v-for="r in filteredRelations"
               :key="r.id"
-              class="card relation-row"
+              class="card relation-row" :style="relationshipStyle(r)"
             >
               <router-link
                 :to="'/characters/' + r.source_id"
@@ -696,7 +696,7 @@
           <article
             v-for="r in myRelations"
             :key="r.id"
-            class="card relation-row"
+            class="card relation-row" :style="relationshipStyle(r)"
           >
             <b
               >{{ name(r.source_id) }} {{ r.directed ? "→" : "↔" }}
@@ -1365,7 +1365,7 @@
                 class="form-input"
                 required
                 maxlength="160" /></label
-            ><RelationshipKindField v-model="draft.kind" /><label
+            ><RelationshipKindField v-model="draft.kind" v-model:color="draft.color" /><label
               >관계 설명<textarea
                 v-model="draft.description"
                 class="form-textarea"
@@ -1609,6 +1609,7 @@ const ChatDock = defineAsyncComponent(() => import("./ChatDock.vue"));
 const ChatView = defineAsyncComponent(() => import("./ChatView.vue"));
 import AffectionList from "./AffectionList.vue";
 import RelationshipKindField from "./RelationshipKindField.vue";
+import {relationshipStyle} from "./relationship-theme.mjs";
 import NotificationCenter from "./NotificationCenter.vue";
 import { notificationPath } from "./notificationRoutes.mjs";
 import { validateAttachments } from "./image.mjs";

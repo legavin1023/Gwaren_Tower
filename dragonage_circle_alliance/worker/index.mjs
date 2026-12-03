@@ -1,6 +1,7 @@
 import {socialRoute} from './social.mjs';
 import {imageWarning} from './image-warnings.mjs';
 import {affectionHistoryRoute} from './affection-history.mjs';
+import {relationshipPalette} from '../src/relationship-theme.mjs';
 import {chatRoute} from './chat.mjs';
 export {ChatRoom} from './chat.mjs';
 import {limitAuthentication,limitMemberWrite,secureApiResponse} from './security.mjs';
@@ -84,7 +85,7 @@ async function saveRecord(env,me,table,input,restore=false,ctx,clientId=''){
   if(table==='affection'){
    if(source.owner_id!==me.id)fail('본인 캐릭터의 호감도만 수정할 수 있습니다.',403);row.note??='';
    if(!Number.isInteger(row.value)||row.value<-100||row.value>100||row.value%5)fail('호감도는 -100~100 사이의 5 단위입니다.');
-  }else{row.kind??='사용자 지정';row.description??='';row.directed=!!row.directed;row.status??='pending';row.status=relationshipStatus(me,old,row,source,target);}
+  }else{row.color=restore?(input.color??null):(row.color??null);if(row.color!==null&&!relationshipPalette.some(color=>color.value===row.color))fail('관계 색상은 제공된 세 가지 중에서 선택하세요.');row.kind??='사용자 지정';row.description??='';row.directed=!!row.directed;row.status??='pending';row.status=relationshipStatus(me,old,row,source,target);}
  }
  if(['posts','comments','media'].includes(table)&&row.character_id){const actor=await live(env,row.character_id);if(actor.owner_id!==row.owner_id)fail('작성자 소유 캐릭터만 선택할 수 있습니다.',403);}
  if(table==='posts'){
@@ -129,7 +130,7 @@ async function backupRoute(req,env,path,ctx){
   const names=[...tables.filter(t=>t!=='questions'||Array.isArray(b.tables?.questions)),...roleplayTables.filter(t=>Array.isArray(b.tables?.[t])),...(Array.isArray(b.tables?.chat_messages)?['chat_messages']:[]),...(Array.isArray(b.tables?.bookmarks)?['bookmarks']:[]),'uploads','history',...(Array.isArray(b.tables?.affection_history_hidden)?['affection_history_hidden']:[]),...(Array.isArray(b.tables?.backup_runs)?['backup_runs']:[]),...(Array.isArray(b.tables?.notifications)?['notifications']:[])];for(const t of names)if(!Array.isArray(b.tables?.[t]))fail('불완전한 백업: '+t);
   for(const u of b.tables.uploads){const obj=await env.MEDIA.head(u.path);if(!obj||obj.size!==u.bytes)fail('이미지 원본을 먼저 복구하세요: '+u.path);}
   const statements=[env.DB.prepare('PRAGMA defer_foreign_keys=ON')];
-  for(const t of names){const schema=await env.DB.prepare('PRAGMA table_info('+t+')').all();const allowed=new Set(schema.results.map(c=>c.name));for(const originalRow of b.tables[t]){const row=t==='rp_messages'?{...originalRow,placeholder_removed_at:originalRow.placeholder_removed_at??null,attachment_warnings:originalRow.attachment_warnings??'{}'}:t==='media'?{...originalRow,warning:originalRow.warning??'normal',warning_text:originalRow.warning_text??''}:t==='rp_scenes'?{...originalRow,image_warning:originalRow.image_warning??'normal',image_warning_text:originalRow.image_warning_text??''}:originalRow;const keys=Object.keys(row);if(!keys.length||keys.some(k=>!allowed.has(k)))fail('잘못된 백업 필드');statements.push(env.DB.prepare(`INSERT INTO ${t} (${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')}) ON CONFLICT(${['uploads','rp_assets'].includes(t)?'path':'id'}) DO UPDATE SET ${keys.map(k=>`${k}=excluded.${k}`).join(',')}`).bind(...keys.map(k=>row[k])));}}
+  for(const t of names){const schema=await env.DB.prepare('PRAGMA table_info('+t+')').all();const allowed=new Set(schema.results.map(c=>c.name));for(const originalRow of b.tables[t]){const row=t==='rp_messages'?{...originalRow,placeholder_removed_at:originalRow.placeholder_removed_at??null,attachment_warnings:originalRow.attachment_warnings??'{}'}:t==='media'?{...originalRow,warning:originalRow.warning??'normal',warning_text:originalRow.warning_text??''}:t==='rp_scenes'?{...originalRow,image_warning:originalRow.image_warning??'normal',image_warning_text:originalRow.image_warning_text??''}:t==='relationships'?{...originalRow,color:originalRow.color??null}:originalRow;const keys=Object.keys(row);if(!keys.length||keys.some(k=>!allowed.has(k)))fail('잘못된 백업 필드');statements.push(env.DB.prepare(`INSERT INTO ${t} (${keys.join(',')}) VALUES (${keys.map(()=>'?').join(',')}) ON CONFLICT(${['uploads','rp_assets'].includes(t)?'path':'id'}) DO UPDATE SET ${keys.map(k=>`${k}=excluded.${k}`).join(',')}`).bind(...keys.map(k=>row[k])));}}
   // Supplied snapshot is trusted only after explicit restore-token authentication.
   statements.push(env.DB.prepare('DELETE FROM sessions'),env.DB.prepare('DELETE FROM push_subscriptions'));await env.DB.batch(statements);await publishRealtime(env,{revokeAll:true},ctx);return json({ok:true});
  }

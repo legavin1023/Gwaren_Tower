@@ -1,5 +1,5 @@
 export const tables=['members','characters','affection','relationships','posts','comments','media','questions'];
-export const fields={questions:['character_id','body','answer'],members:['email','nickname','role','active'],characters:['name','alias','faction','age','gender','race','origin','position','personality','background','goals','secrets','extra','image_path'],affection:['source_id','target_id','value','note'],relationships:['source_id','target_id','name','kind','description','directed','status'],posts:['character_id','category','title','body','character_ids'],comments:['character_id','target_id','post_id','parent_id','body'],media:['character_id','post_id','path','caption','bytes','mime','warning','warning_text']};
+export const fields={questions:['character_id','body','answer'],members:['email','nickname','role','active'],characters:['name','alias','faction','age','gender','race','origin','position','personality','background','goals','secrets','extra','image_path'],affection:['source_id','target_id','value','note'],relationships:['source_id','target_id','name','kind','description','directed','status','color'],posts:['character_id','category','title','body','character_ids'],comments:['character_id','target_id','post_id','parent_id','body'],media:['character_id','post_id','path','caption','bytes','mime','warning','warning_text']};
 export function fail(message,status=400){throw new Response(JSON.stringify({error:message}),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
 export const isAdmin=me=>['admin','superadmin'].includes(me?.role);
 export function requireSuperAdmin(me){if(me?.role!=='superadmin')fail('최고 관리자 전용입니다.',403);}
@@ -12,7 +12,7 @@ export function relationshipStatus(me,old,next,source,target){
  if(old && (old.source_id!==next.source_id||old.target_id!==next.target_id))fail('관계의 캐릭터는 변경할 수 없습니다.');
  if(source.owner_id===target.owner_id)return 'approved';
  if(!old)return 'pending';
- const edited=['name','kind','description','directed'].some(k=>old[k]!==next[k]);
+ const edited=['name','kind','description','directed'].some(k=>old[k]!==next[k])||(old.color??null)!==(next.color??null);
  if(edited)return 'pending';
  if(next.status!==old.status && !isAdmin(me)){
   if(['approved','rejected'].includes(next.status)&&target.owner_id!==me.id)fail('상대 오너만 승인·거절할 수 있습니다.',403);
