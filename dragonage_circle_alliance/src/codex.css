@@ -2168,3 +2168,6 @@ textarea::-webkit-scrollbar {
 .relation-row[style*="--relationship-color"],.pair-setting[style*="--relationship-color"] { border-left: 3px solid var(--relationship-color); padding-left: 12px; }
 .relationship-name,.relationship-kind-badge { color: var(--relationship-color); }
 .relationship-kind-badge { display: inline-block; padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 12px; }
+
+.prose strong,.rp-body strong { font-weight: 700; }
+.prose em { font-style: italic; }
