@@ -2171,3 +2171,5 @@ textarea::-webkit-scrollbar {
 
 .prose strong,.rp-body strong { font-weight: 700; }
 .prose em { font-style: italic; }
+
+.side-nav .nav-new-badge { display: inline-block; margin-left: 7px; padding: 1px 5px; border-radius: 4px; background: #a53643; color: #fff; font-family: var(--font-body); font-size: 9px; font-weight: 700; line-height: 1.5; letter-spacing: .03em; vertical-align: middle; }

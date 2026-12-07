@@ -46,7 +46,7 @@
           @click="navigationOpen = false"
           ><CodexIcon :name="item.icon" /><span
             >{{ item.label
-            }}<small
+            }}<small v-if="item.path.startsWith('/board/') && boardNewBadges[item.path.split('/')[2]]" class="nav-new-badge" :aria-label="item.label+' 새 글 있음'">NEW</small><small
               v-if="item.path === '/chat'"
               class="nav-chat-presence"
               role="status"
@@ -1601,6 +1601,7 @@ import { characterTheme, portraitColor } from "./character-theme.mjs";
 import AccountControls from "./AccountControls.vue";
 import ImageSlider from "./ImageSlider.vue";
 import LogBoard from "./LogBoard.vue";
+import {useBoardNewBadges} from "./board-new.mjs";
 import { postCommentCounts } from "./post-comment-counts.mjs";
 const boardCommentCounts = computed(() => postCommentCounts(comments.value));
 import { canEditRelationship } from "./relationship-archive.mjs";
@@ -1674,6 +1675,8 @@ let urls = [],
 const imageCache = createImageCache(imageBlob);
 const localDevelopment = process.env.NODE_ENV === "development";
 const authError = new URLSearchParams(location.search).get("auth_error");
+const boardDataMember=ref('');
+const boardNewBadges=useBoardNewBadges({posts,memberId:computed(()=>me.value?.id),path:computed(()=>route.path),ready:computed(()=>!!me.value?.id&&boardDataMember.value===me.value.id)});
 const navigation = [
   { path: "/home", icon: "tower", label: "메인" },
   { path: "/characters", icon: "people", label: "캐릭터" },
@@ -1974,6 +1977,7 @@ async function refreshOnce() {
   relationships.value = data.relationships;
   affection.value = data.affection;
   posts.value = data.posts;
+  boardDataMember.value=memberId;
   comments.value = data.comments;
   questions.value = data.questions || [];
   activityVersion.value++;
