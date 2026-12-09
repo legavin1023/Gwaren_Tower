@@ -41,13 +41,14 @@ test('roleplay workspace toggles panels, keeps the composer separate, restores d
  try{
   const clientSource=(await readFile(new URL('../src/roleplay-client.mjs',import.meta.url),'utf8')).replace(/import \{request, imageBlob\} from ['"]\.\/api['"];?/g,'const {request,imageBlob}=globalThis.__roleplayTestApi;').replace(/from ['"]\.\/image\.mjs['"]/g,"from '../../src/image.mjs'");
   const clientFile=new URL('rp-client-'+process.pid+'.mjs',folder);await writeFile(clientFile,clientSource);generated.push(clientFile);
-  const sources=['CodexIcon','GuardedImage','ImageWarningFields','BookmarkButton','Portrait','MentionText','RoleplayText','RoleplayEditor','RoleplayMessage','RoleplayView'];
+  const sources=['CodexIcon','GuardedImage','ImageWarningFields','BookmarkButton','Portrait','MentionText','RoleplayText','RoleplayEditor','RoleplayMessage','RoleplayView','RoleplayRecords'];
   for(const source of sources){
    const {descriptor}=parse(await readFile(new URL('../src/'+source+'.vue',import.meta.url),'utf8'));
    let code=compileScript(descriptor,{id:source,inlineTemplate:true}).content.replaceAll("'./affiliation.mjs'","'../../src/affiliation.mjs'");
    code=code.replace(/import \{request,imageBlob\} from ['"]\.\/api['"];?/g,'const {request,imageBlob}=globalThis.__roleplayTestApi;');
    code=code.replace(/import \{imageBlob\} from ['"]\.\/api['"];?/g,'const {imageBlob}=globalThis.__roleplayTestApi;');
    code=code.replace(/import \{request\} from ['"]\.\/api['"];?/g,'const {request}=globalThis.__roleplayTestApi;');
+   code=code.replace(/import\s*\{([^}]+)\}\s*from\s*['"]\.\/api['"];?/g,(_,names)=>'const {'+names+'}=globalThis.__roleplayTestApi;');
    code=code.replace(/from ['"]\.\/roleplay-client\.mjs['"]/g,"from './rp-client-"+process.pid+".mjs'");
    code=code.replace(/from ['"]\.\/([^'"]+\.mjs)['"]/g,(all,name)=>name.startsWith('rp-client-')?all:"from '../../src/"+name+"'");
    code=code.replace(/from ['"]\.\/([^'"]+)\.vue['"]/g,(_,name)=>"from './rp-"+name+'-'+process.pid+".mjs'");
@@ -153,31 +154,18 @@ test('roleplay workspace toggles panels, keeps the composer separate, restores d
   await new Promise(resolve=>setImmediate(resolve));await nextTick();await nextTick();
   assert.ok(host.querySelector('#rp-message-jump-59'));assert.equal(host.querySelector('#rp-message-jump-00'),null);
   app.unmount();app=null;
-  // Direct archive controls persist only the status/revision and respect ownership.
-  const scene={id:'archive-scene',owner_id:'one',title:'Archive scene',description:'',location:'',status:'active',participant_ids:['a'],member_ids:[],admin_ids:[],visibility:'members',join_policy:'open',image_path:null,created_at:'2026-11-17T01:00:00Z',updated_at:'2026-11-17T01:00:00Z',revision:3};
-  viewResponse={cursor:10,scenes:[scene],messages:[],reads:[],newly_visible:[],has_more:false};
+  // Only free roleplay is discoverable; legacy scene records remain readable.
+  const scene={id:'archive-scene',owner_id:'one',title:'Legacy scene',description:'Stored scene record',location:'',status:'active',participant_ids:['a'],member_ids:[],admin_ids:[],visibility:'members',join_policy:'open',image_path:null,created_at:'2026-11-17T01:00:00Z',updated_at:'2026-11-17T01:00:00Z',revision:3};
+  const foreign={...root,id:'foreign',thread_id:'foreign',owner_id:'other',body:'Other free roleplay'};
+  viewResponse={cursor:10,scenes:[scene],messages:[root,foreign],reads:[],newly_visible:[],has_more:false};
+  await router.push('/roleplay');
+  app=createApp({render:()=>h(View,{me:{id:'one',role:'member'},characters,members:[],liveStatus:'live'})});app.use(router);app.mount(host);await new Promise(resolve=>setImmediate(resolve));await nextTick();
+  assert.deepEqual([...host.querySelectorAll('.rp-tabs button')].map(el=>el.textContent),['전체 타임라인','내가 참여한 역극']);assert.equal(host.querySelectorAll('.rp-thread-card').length,2);assert.ok(!host.querySelector('.rp-scene-form'));assert.ok(!host.querySelector('.rp-archive-button'));assert.ok(![...host.querySelectorAll('button')].some(button=>button.textContent.includes('새 장면')));assert.ok(!host.querySelector('a[href^="/roleplay/scene/"]'));
+  host.querySelectorAll('.rp-tabs button')[1].click();await nextTick();assert.equal(host.querySelectorAll('.rp-thread-card').length,1);assert.ok(host.querySelector('a[href="/roleplay/thread/root"]'));assert.ok(!host.querySelector('a[href="/roleplay/thread/foreign"]'));app.unmount();app=null;
+  const Records=(await import(new URL('rp-RoleplayRecords-'+process.pid+'.mjs',folder).href)).default;
+  app=createApp({render:()=>h(Records,{characterIds:['a'],characters,version:0})});app.use(router);app.mount(host);await new Promise(resolve=>setImmediate(resolve));await nextTick();assert.ok(!host.querySelector('a[href^="/roleplay/scene/"]'));assert.ok(host.querySelector('a[href="/roleplay/thread/root"]'));assert.ok(![...host.querySelectorAll('option')].some(option=>option.value==='active'||option.value==='ended'));app.unmount();app=null;
   await router.push('/roleplay/scene/archive-scene');
-  const archiveMe=ref({id:'one',role:'member'});
-  app=createApp({render:()=>h(View,{me:archiveMe.value,characters,members:[],liveStatus:'live'})});app.use(router);app.mount(host);
-  await new Promise(resolve=>setImmediate(resolve));await nextTick();
-  assert.equal(host.querySelectorAll('.rp-archive-button').length,2);
-  assert.ok(host.querySelector('.rp-people-toggle + .rp-archive-button'));
-  host.querySelector('.rp-scene-header-actions .rp-archive-button').click();
-  await new Promise(resolve=>setImmediate(resolve));await nextTick();
-  assert.deepEqual(requests.findLast(row=>row.path==='/roleplay/scenes').value,{id:scene.id,revision:3,status:'archived'});
-  assert.equal(host.querySelector('.rp-archive-button').textContent,'보관 해제');
-  assert.equal(host.querySelector('.rp-new-message'),null);
-  host.querySelector('.rp-mobile-bar .rp-archive-button').click();
-  await new Promise(resolve=>setImmediate(resolve));await nextTick();
-  assert.equal(requests.findLast(row=>row.path==='/roleplay/scenes').value.status,'active');
-  assert.ok(host.querySelector('.rp-new-message'));
-  failArchive=true;host.querySelector('.rp-archive-button').click();
-  await new Promise(resolve=>setImmediate(resolve));await nextTick();
-  assert.match(host.querySelector('[role="alert"]').textContent,/Archive failed/);
-  assert.equal(host.querySelector('.rp-archive-button').textContent,'보관');
-  archiveMe.value={id:'other',role:'member'};await nextTick();assert.equal(host.querySelector('.rp-archive-button'),null);
-  archiveMe.value={id:'other',role:'admin'};await nextTick();assert.ok(host.querySelector('.rp-archive-button'));
-  app.unmount();app=null;
+  app=createApp({render:()=>h(View,{me:{id:'one',role:'admin'},characters,members:[],liveStatus:'live'})});app.use(router);app.mount(host);await new Promise(resolve=>setImmediate(resolve));await nextTick();assert.match(host.textContent,/Stored scene record/);assert.ok(!host.querySelector('.rp-archive-button'));assert.ok(!host.querySelector('.rp-new-message'));assert.ok(!host.querySelector('.rp-scene-options'));app.unmount();app=null;
   // Privacy changes purge the cached text and images before any subsequent page load.
   let feed,syncCount=0,finishImage;
   // Build a separate client instance for deterministic incremental feed responses.

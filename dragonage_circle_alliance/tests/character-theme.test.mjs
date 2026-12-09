@@ -25,7 +25,7 @@ test('color picker edits, previews and resets color, while mentions resolve the 
  try{
   for(const source of ['CharacterThemePicker','MentionText','Portrait']){
    const {descriptor}=parse(await readFile(new URL('../src/'+source+'.vue',import.meta.url),'utf8'));
-   const code=compileScript(descriptor,{id:source,inlineTemplate:true}).content.replaceAll('"./character-theme.mjs"', '"../../src/character-theme.mjs"').replaceAll("'./character-theme.mjs'","'../../src/character-theme.mjs'").replaceAll("'./domain.mjs'","'../../src/domain.mjs'");
+   const code=compileScript(descriptor,{id:source,inlineTemplate:true}).content.replaceAll("'./roleplay-domain.mjs'","'../../src/roleplay-domain.mjs'").replaceAll('"./character-theme.mjs"', '"../../src/character-theme.mjs"').replaceAll("'./character-theme.mjs'","'../../src/character-theme.mjs'").replaceAll("'./domain.mjs'","'../../src/domain.mjs'");
    const file=new URL('theme-'+source+'-'+process.pid+'.mjs',folder);await writeFile(file,code);files.push(file);
   }
   const [Picker,Mention,Portrait]=await Promise.all(files.map(async file=>(await import(file.href)).default));
