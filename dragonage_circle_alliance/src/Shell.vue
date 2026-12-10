@@ -1233,7 +1233,7 @@
           ×
         </button>
       </div>
-      <form @submit.prevent="act(submitDraft)">
+      <form @submit.prevent="act(submitDraft)" @paste="pastePostImages">
         <fieldset :disabled="busy" class="editor-fields">
           <template v-if="modal === 'character'">
             <CharacterPortraitEditor
@@ -1400,13 +1400,13 @@
                 type="file"
                 multiple
                 accept="image/png,image/jpeg,image/webp,image/gif"
-                :disabled="postImageCount >= 10"
+                :disabled="busy || postImageCount >= 10"
                 @change="selectPostImages"
               />
               <div class="post-image-slots">
                 <div
                   v-for="(slot, index) in postImageSlots"
-                  :key="index"
+                  :key="slot?.id || slot?.preview || 'add-image'"
                   class="post-image-slot"
                 >
                   <template v-if="slot">
@@ -1427,6 +1427,7 @@
                     <button
                       type="button"
                       :aria-label="index + 1 + '번 이미지 제외'"
+                      :disabled="busy"
                       @click="removePostImage(slot)"
                     >
                       ×
@@ -1436,12 +1437,12 @@
                     v-else
                     for="post-images"
                     :aria-label="index + 1 + '번 이미지 첨부'"
-                    >＋<small>{{ index + 1 }}</small></label
+                    >＋<small>이미지 추가</small></label
                   >
                 </div>
               </div>
               <p class="muted">
-                최대 10장 · 일반 이미지는 WebP 압축 · GIF는 원본 애니메이션 유지
+                파일 선택 또는 이미지 복사 후 Ctrl+V / ⌘V로 추가 · 최대 10장 · 일반 이미지는 WebP 압축 · GIF는 원본 애니메이션 유지
                 (10MB 이하)
               </p>
             </section>
@@ -1620,6 +1621,7 @@ import {relationshipStyle} from "./relationship-theme.mjs";
 import NotificationCenter from "./NotificationCenter.vue";
 import { notificationPath } from "./notificationRoutes.mjs";
 import { validateAttachments } from "./image.mjs";
+import { handleImagePaste } from "./clipboard-images.mjs";
 import MentionText from "./MentionText.vue";
 const CommentLinkPreviews = defineAsyncComponent(() => import("./CommentLinkPreviews.vue"));
 const RelationshipGraph = defineAsyncComponent(() =>
@@ -2080,13 +2082,11 @@ const existingPostImages = computed(() =>
 const postImageCount = computed(
   () => existingPostImages.value.length + postFiles.value.length,
 );
-const postImageSlots = computed(() =>
-  Array.from(
-    { length: 10 },
-    (_, index) =>
-      [...existingPostImages.value, ...postFiles.value][index] || null,
-  ),
-);
+const postImageSlots = computed(() => [
+  ...existingPostImages.value,
+  ...postFiles.value,
+  ...(postImageCount.value < 10 ? [null] : []),
+]);
 function characterGallery(characterId) {
   return characterId
     ? media.value.filter(
@@ -2147,9 +2147,13 @@ function removePostImage(slot) {
     removedPostImages.value.push(slot.id);
   }
 }
-function selectPostImages(event) {
+function pastePostImages(event) {
+  if (modal.value !== "post" || !["art", "story"].includes(draft.value.category) || busy.value) return;
+  handleImagePaste(event, addPostImages);
+}
+function addPostImages(files) {
+  if (busy.value) return;
   try {
-    const files = Array.from(event.target.files || []);
     validateAttachments(files, postImageCount.value);
     postFiles.value.push(
       ...files.map((file) => ({
@@ -2164,6 +2168,9 @@ function selectPostImages(event) {
   } catch (e) {
     error.value = e.message;
   }
+}
+function selectPostImages(event) {
+  addPostImages(Array.from(event.target.files || []));
   event.target.value = "";
 }
 watch(modal, (value, previous) => {

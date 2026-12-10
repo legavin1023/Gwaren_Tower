@@ -2667,7 +2667,7 @@ input[type="range"] {
 .image-slider-stage .guarded-image img { margin: auto; max-height: 100%; }
 .image-warning-fields { display: grid; gap: .65rem; margin: .7rem 0; }
 .image-warning-fields label { min-width: 0; font-size: .875rem; }
-.post-image-slots { grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); }
+.post-image-slots { grid-template-columns: repeat(auto-fill,minmax(min(190px,100%),1fr)); }
 .post-image-slot:has(.image-warning-fields) { aspect-ratio: auto; padding: .5rem; overflow: visible; }
 .post-image-slot > .guarded-image { min-height: 10rem; }
 .post-image-slot > .guarded-image img { height: 10rem; width: 100%; }
