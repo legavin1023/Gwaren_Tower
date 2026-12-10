@@ -783,11 +783,10 @@
                   {{ date(post.created_at) }}
                 </p>
               </template>
-              <MentionText :text="post.body" :characters="characters" />
-              <CommentLinkPreviews
-                v-if="/https?:\/\//i.test(post.body)"
+              <LinkedBody
                 :key="post.id"
                 :text="post.body"
+                :characters="characters"
                 label="글 링크 미리보기"
               />
               <p
@@ -1622,8 +1621,7 @@ import NotificationCenter from "./NotificationCenter.vue";
 import { notificationPath } from "./notificationRoutes.mjs";
 import { validateAttachments } from "./image.mjs";
 import { handleImagePaste } from "./clipboard-images.mjs";
-import MentionText from "./MentionText.vue";
-const CommentLinkPreviews = defineAsyncComponent(() => import("./CommentLinkPreviews.vue"));
+import LinkedBody from "./LinkedBody.vue";
 const RelationshipGraph = defineAsyncComponent(() =>
   import("./RelationshipGraph.vue"),
 );

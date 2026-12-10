@@ -3,11 +3,11 @@ test('comments and replies show original creation date/time in Seoul while prese
  const window=new Window({url:'http://localhost:8090'}),names=['window','document','Element','HTMLElement','SVGElement','Node','Document','ShadowRoot','history','location'],previous=new Map(names.map(name=>[name,globalThis[name]]));for(const name of names)globalThis[name]=name==='window'?window:window[name];
  const folder=new URL('../.wrangler/component-tests/',import.meta.url);await mkdir(folder,{recursive:true});const files=[];let app;
  try{
-  for(const name of ['Portrait','MentionText','CommentsPanel']){const {descriptor}=parse(await readFile(new URL('../src/'+name+'.vue',import.meta.url),'utf8'));let code=compileScript(descriptor,{id:name,inlineTemplate:true}).content;
+  for(const name of ['Portrait','MentionText','LinkedBody','CommentsPanel']){const {descriptor}=parse(await readFile(new URL('../src/'+name+'.vue',import.meta.url),'utf8'));let code=compileScript(descriptor,{id:name,inlineTemplate:true}).content;
    code=code.replace(/from ['"]\.\/([^'"]+\.mjs)['"]/g,"from '../../src/$1'").replace(/from ['"]\.\/([^'"]+)\.vue['"]/g,(_,name)=>"from './comment-time-"+name+'-'+process.pid+".mjs'");
    const file=new URL('comment-time-'+name+'-'+process.pid+'.mjs',folder);await writeFile(file,code);files.push(file);
   }
-  const {createApp,h,nextTick}=await import('vue'),{createRouter,createMemoryHistory}=await import('vue-router'),Panel=(await import(files[2].href)).default;
+  const {createApp,h,nextTick}=await import('vue'),{createRouter,createMemoryHistory}=await import('vue-router'),Panel=(await import(files.at(-1).href)).default;
   const created='2026-11-28T15:04:05Z',replyDate='2026-11-29T01:02:03Z',character={id:'char',owner_id:'one',name:'Character',extra:{}},comments=[{id:'post-comment',owner_id:'one',body:'Original',created_at:created,updated_at:'2026-11-30T00:00:00Z'},{id:'reply',parent_id:'post-comment',owner_id:'two',body:'Reply',created_at:replyDate},{id:'last',owner_id:'two',body:'Last comment'}];
   let submitted,complete;
   const router=createRouter({history:createMemoryHistory(),routes:[{path:'/:pathMatch(.*)*',component:{render:()=>null}}]});await router.push('/board/story/test');const host=document.createElement('div');document.body.append(host);app=createApp({render:()=>h(Panel,{comments,characters:[character],members:[{id:'one',nickname:'Oxy',representative_character_id:'char'},{id:'two',nickname:'Other'}],mine:[character],me:{id:'one',role:'member'},onSubmit:(payload,done)=>{submitted=payload;complete=done;}})});app.use(router);app.mount(host);

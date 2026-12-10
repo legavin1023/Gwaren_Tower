@@ -34,3 +34,17 @@ test('preview metadata reads are rate limited while normal site reads remain ava
  await limitMemberWrite(new Request('https://circle.test/api/data'),env,'/data',{id:'one'});assert.equal(calls,0);
  await assert.rejects(()=>limitMemberWrite(new Request('https://circle.test/api/link-preview'),env,'/link-preview',{id:'one'}),r=>r.status===429);assert.equal(calls,1);
 });
+
+
+test('link cards follow their own line, preserving intervening text, blank lines, deduplication and the global limit',async()=>{
+ const {linkPreviewBlocks}=await import('../src/comment-links.mjs');
+ assert.deepEqual(linkPreviewBlocks('앞말\nhttps://one.example.com/a\n\n중간 **글**\nhttps://two.example.com/b\n끝말'),[
+  {text:'앞말\nhttps://one.example.com/a',links:['https://one.example.com/a']},
+  {text:'\n중간 **글**\nhttps://two.example.com/b',links:['https://two.example.com/b']},
+  {text:'끝말',links:[]},
+ ]);
+ const blocks=linkPreviewBlocks('https://one.example.com\r\nhttps://one.example.com\r\nhttps://two.example.com https://three.example.com\r\nhttps://four.example.com\r\n끝');
+ assert.equal(blocks.flatMap(b=>b.links).length,3);assert.equal(blocks[1].text,'https://one.example.com\nhttps://two.example.com https://three.example.com');assert.equal(blocks.at(-1).text,'https://four.example.com\n끝');
+ assert.deepEqual(linkPreviewBlocks('일반 글\n\n끝'),[{text:'일반 글\n\n끝',links:[]}]);
+ assert.deepEqual(linkPreviewBlocks('http://localhost javascript:alert(1)'),[{text:'http://localhost javascript:alert(1)',links:[]}]);
+});

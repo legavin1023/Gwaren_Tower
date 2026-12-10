@@ -2186,3 +2186,6 @@ textarea::-webkit-scrollbar {
 .comment-link-copy strong { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .comment-link-description { font-size: 12px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media(max-width: 600px) { .comment-link-card img,.comment-link-symbol { width: 72px; flex-basis: 72px; } .comment-link-copy { padding: 9px 10px; } }
+
+.linked-body { overflow-wrap: anywhere; }
+.linked-body.comment-body { margin-block: 1em; }

@@ -43,3 +43,21 @@ export function previewImage(value,provider){
  const url=publicLink(value);
  return url&&url.protocol==='https:'&&provider?.images.includes(url.hostname)?url.href:null;
 }
+
+
+// Keep the text intact, inserting cards after the line containing each first URL.
+// The three-card limit and deduplication apply to the entire post/comment.
+export function linkPreviewBlocks(value){
+ const blocks=[],seen=new Set();let lines=[];
+ for(const line of String(value||'').replace(/\r\n?/g,'\n').split('\n')){
+  lines.push(line);
+  const links=[];
+  if(seen.size<3)for(const url of commentLinks(line)){
+   if(!seen.has(url)){seen.add(url);links.push(url);}
+   if(seen.size===3)break;
+  }
+  if(links.length){blocks.push({text:lines.join('\n'),links});lines=[];}
+ }
+ if(lines.length)blocks.push({text:lines.join('\n'),links:[]});
+ return blocks;
+}
