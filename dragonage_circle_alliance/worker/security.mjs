@@ -14,7 +14,7 @@ export async function limitAuthentication(req,env,path){
  await limited(env,'AUTH_RATE_LIMITER',path+':'+await keyHash(ip));
 }
 export async function limitMemberWrite(req,env,path,me){
- if(['GET','HEAD','OPTIONS'].includes(req.method)||path==='/auth/logout')return;
+ if((['GET','HEAD','OPTIONS'].includes(req.method)&&!(req.method==='GET'&&path==='/link-preview'))||path==='/auth/logout')return;
  const upload=path==='/upload'||path==='/roleplay/upload';
  await limited(env,upload?'UPLOAD_RATE_LIMITER':'WRITE_RATE_LIMITER','member:'+await keyHash(me.id));
 }

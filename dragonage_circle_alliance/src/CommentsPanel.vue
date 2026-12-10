@@ -8,6 +8,7 @@
    </header>
    <p v-if="c.parent_id" class="comment-reply-context">{{replyContext(c)}}<span v-if="replyPreview(c)" class="comment-parent-preview">{{replyPreview(c)}}</span></p>
    <p><MentionText :text="c.body" :characters="characters"/></p>
+   <CommentLinkPreviews v-if="/https?:\/\//i.test(c.body)" :text="c.body"/>
    <div class="toolbar"><button type="button" class="outline-button comment-reply-button" :disabled="pending" @click="beginReply(c)">답글</button><template v-if="c.owner_id===me.id||['admin','superadmin'].includes(me.role)"><button type="button" class="outline-button" :disabled="pending" @click="edit(c)">수정</button><button type="button" class="secondary-button" :disabled="pending" @click="$emit('remove',c.id)">삭제</button></template></div>
    <div :id="editorSlot(c.id)" class="comment-editor-slot"></div>
   </article>
@@ -19,13 +20,14 @@
     <select v-model="draft.character_id" class="form-input" aria-label="댓글 작성 캐릭터" :disabled="pending"><option :value="null">오너 이름으로 작성</option><option v-for="c in mine" :key="c.id" :value="c.id">{{c.name}}</option></select>
     <textarea ref="textarea" v-model="draft.body" class="form-textarea" required maxlength="20000" rows="4" aria-label="댓글 내용" :readonly="pending"></textarea>
     <div class="toolbar"><select class="form-input" aria-label="멘션할 캐릭터" :disabled="pending" @change="mention"><option value="">캐릭터 멘션 추가</option><option v-for="c in characters" :key="c.id" :value="c.id">{{c.name}}</option></select><button class="primary-button" :disabled="pending">{{pending?'저장 중…':draft.id?'수정 저장':reply?'답글 남기기':'댓글 남기기'}}</button><button v-if="draft.id" class="secondary-button" type="button" :disabled="pending" @click="reset">취소</button></div>
-    <p class="muted">같은 이름의 캐릭터도 고유 ID로 구분됩니다.</p>
+    <p class="muted">같은 이름의 캐릭터도 고유 ID로 구분됩니다. 링크를 붙여 넣으면 댓글 아래에 미리보기가 표시됩니다.</p>
    </form>
   </Teleport>
  </section>
 </template>
 <script setup>
-import {ref,computed,nextTick,watch} from 'vue';
+import {ref,computed,nextTick,watch,defineAsyncComponent} from 'vue';
+const CommentLinkPreviews=defineAsyncComponent(()=>import('./CommentLinkPreviews.vue'));
 import {characterTheme} from './character-theme.mjs';
 import {commentCharacter,threadComments} from './domain.mjs';
 import {mentionText} from './mention-text.mjs';

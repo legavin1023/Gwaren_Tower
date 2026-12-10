@@ -784,6 +784,12 @@
                 </p>
               </template>
               <MentionText :text="post.body" :characters="characters" />
+              <CommentLinkPreviews
+                v-if="/https?:\/\//i.test(post.body)"
+                :key="post.id"
+                :text="post.body"
+                label="글 링크 미리보기"
+              />
               <p
                 v-if="
                   !['art', 'story'].includes(post.category) &&
@@ -1615,6 +1621,7 @@ import NotificationCenter from "./NotificationCenter.vue";
 import { notificationPath } from "./notificationRoutes.mjs";
 import { validateAttachments } from "./image.mjs";
 import MentionText from "./MentionText.vue";
+const CommentLinkPreviews = defineAsyncComponent(() => import("./CommentLinkPreviews.vue"));
 const RelationshipGraph = defineAsyncComponent(() =>
   import("./RelationshipGraph.vue"),
 );

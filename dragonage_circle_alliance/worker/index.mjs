@@ -3,6 +3,7 @@ import {imageWarning} from './image-warnings.mjs';
 import {affectionHistoryRoute} from './affection-history.mjs';
 import {relationshipPalette} from '../src/relationship-theme.mjs';
 import {chatRoute} from './chat.mjs';
+import {linkPreviewRoute} from './link-preview.mjs';
 export {ChatRoom} from './chat.mjs';
 import {limitAuthentication,limitMemberWrite,secureApiResponse} from './security.mjs';
 import {affiliationOptions} from '../src/affiliation.mjs';
@@ -146,6 +147,7 @@ async function routeRequest(req,env,ctx){
   if(path.startsWith('/auth/'))return await auth(req,env,path,ctx);
   const me=await session(req,env);
   await limitMemberWrite(req,env,path,me);
+  if(path==='/link-preview')return await linkPreviewRoute(req);
   if(path.startsWith('/chat/'))return await chatRoute(req,env,me,await hash(cookie(req,'circle_session')));
   if(/^\/affection\/[^/]+\/changes(?:\/[^/]+)?$/.test(path))return await affectionHistoryRoute(req,env,me,ctx);
   if(path.startsWith('/bookmarks')||/^\/characters\/[^/]+\/activity$/.test(path))return await socialRoute(req,env,me,ctx);

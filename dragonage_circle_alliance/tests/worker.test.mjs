@@ -913,3 +913,16 @@ test('relationship custom colors validate, persist, require consent on edit and 
  assert.equal((await call(env,'/backup/restore',null,'POST',snapshot,{Authorization:'Bearer restore-test'})).status,200);assert.equal(env.DB.db.prepare('SELECT color FROM relationships WHERE id=?').get(r.id).color,null);
  }finally{env.DB.db.close();}
 });
+
+
+test('comment preview API requires an active session, validates URLs and honors member limits',async()=>{
+ const env=await fixture();try{
+  const path='/link-preview?url='+encodeURIComponent('https://example.com/story');
+  assert.equal((await call(env,path,null)).status,401);
+  const result=await call(env,path);assert.equal(result.status,200);assert.equal(result.data.site,'example.com');assert.equal(result.data.image,null);
+  assert.equal((await call(env,'/link-preview?url=http://127.0.0.1')).status,400);
+  await env.DB.prepare('UPDATE members SET active=0 WHERE id=?').bind('two').run();assert.equal((await call(env,path,'two')).status,401);
+  env.WRITE_RATE_LIMITER={async limit(){return {success:false};}};assert.equal((await call(env,path)).status,429);
+  assert.equal((await call(env,'/data')).status,200);
+ }finally{env.DB.db.close();}
+});
